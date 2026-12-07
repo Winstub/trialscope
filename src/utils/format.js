@@ -28,7 +28,7 @@ export function downloadBlob(filename, text, type = 'text/csv;charset=utf-8') {
 
 export const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'trials'
 
-export const isNarrow = () => typeof window !== 'undefined' && window.innerWidth < 640
+const isNarrow = () => typeof window !== 'undefined' && window.innerWidth < 640
 
 /** Truncate long axis labels (mobile-aware) so they never overflow the plot area. */
 export function axisLabel(s, max = isNarrow() ? 14 : 24) {

@@ -4,7 +4,7 @@
 const SITE = 'https://clinicaltrials.gov/search'
 
 // API enum -> website aggFilters status code
-export const STATUS_CODES = {
+const STATUS_CODES = {
   NOT_YET_RECRUITING: 'not', RECRUITING: 'rec', ENROLLING_BY_INVITATION: 'enr',
   ACTIVE_NOT_RECRUITING: 'act', COMPLETED: 'com', SUSPENDED: 'sus', TERMINATED: 'ter',
   WITHDRAWN: 'wit', UNKNOWN: 'unk',
