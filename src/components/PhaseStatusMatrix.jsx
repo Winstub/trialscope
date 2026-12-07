@@ -24,8 +24,8 @@ export default function PhaseStatusMatrix({
       {phases.length === 0 ? (
         <div className="pt-3"><ChartEmpty message="No trials match the current filters." heightClass="h-32" /></div>
       ) : (
-        <div className="overflow-x-auto pt-2 -mx-1 px-1">
-          <table className="w-full text-xs border-separate" style={{ borderSpacing: 3 }}>
+        <div className="overflow-x-auto print:overflow-visible pt-2 -mx-1 px-1">
+          <table className="phase-matrix w-full text-xs border-separate print:table-fixed" style={{ borderSpacing: 3 }}>
             <thead>
               <tr>
                 <th scope="col" className="w-24 text-left text-slate-500 font-medium pb-1.5">

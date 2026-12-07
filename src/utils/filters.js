@@ -113,8 +113,8 @@ const SORTERS = {
 }
 
 export function sortRows(rows, sort, dir) {
+  if (!Object.hasOwn(SORTERS, sort)) return rows
   const get = SORTERS[sort]
-  if (!get) return rows
   const m = dir === 'asc' ? 1 : -1
   return [...rows].sort((a, b) => {
     const x = get(a)
@@ -130,13 +130,13 @@ export function sortRows(rows, sort, dir) {
 
 /** "CAR-T" → {field:'intr'}; "cond:glioma" → {field:'cond'}; "term:x" → {field:'term'} */
 export function parseSearchToken(token) {
-  const m = /^(intr|cond|term):(.*)$/.exec(token)
+  const m = /^(intr|cond|term):([\s\S]*)$/.exec(token)
   if (m && m[2].trim()) return { field: m[1], query: m[2].trim() }
   return { field: 'intr', query: token.trim() }
 }
 
 export function searchToken({ field, query }) {
-  return field === 'intr' ? query : `${field}:${query}`
+  return field === 'intr' && !/^(intr|cond|term):/.test(query) ? query : `${field}:${query}`
 }
 
 export function searchKey({ field, query }) {
@@ -145,14 +145,15 @@ export function searchKey({ field, query }) {
 
 export function readUrlState(search = window.location.search) {
   const p = new URLSearchParams(search)
+  const values = key => [...new Set(p.getAll(key))]
   const num = k => { const v = p.get(k); return v !== null && /^\d{4}$/.test(v) ? Number(v) : null }
   const searches = p.getAll('q').map(parseSearchToken).filter(s => s.query && SEARCH_FIELDS[s.field]).slice(0, 10)
   return {
     searches,
     tab: p.get('t'),
     filters: {
-      status: p.getAll('status'), phase: p.getAll('phase'), cls: p.getAll('cls'),
-      country: p.getAll('country'), sponsor: p.getAll('sponsor'), enr: p.getAll('enr'),
+      status: values('status'), phase: values('phase'), cls: values('cls'),
+      country: values('country'), sponsor: values('sponsor'), enr: values('enr'),
       yearFrom: num('from'), yearTo: num('to'), text: p.get('tq') ?? '',
     },
     sort: p.get('sort'),

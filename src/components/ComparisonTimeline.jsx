@@ -102,7 +102,7 @@ export default function ComparisonTimeline({ searches, groupFilter }) {
           <h3 className="card-title">Trial start date timeline</h3>
           <p className="card-sub">Studies started per year — one line per search</p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="no-print flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
             <label htmlFor={fromId} className="text-xs text-slate-600 font-medium whitespace-nowrap">From</label>
             <input
@@ -141,7 +141,7 @@ export default function ComparisonTimeline({ searches, groupFilter }) {
       {chartData.length >= 1 ? (
         <>
           <ResponsiveContainer width="100%" height={280}>
-            <LineChart data={chartData} margin={{ top: 14, right: 16, bottom: 0, left: 0 }}>
+            <LineChart accessibilityLayer data={chartData} margin={{ top: 14, right: 16, bottom: 0, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={CHART_TOKENS.gridSubtle} />
               {currentYearVisible && (
                 <ReferenceLine
@@ -177,6 +177,7 @@ export default function ComparisonTimeline({ searches, groupFilter }) {
                   name={s.query}
                   stroke={s.color}
                   strokeWidth={2.25}
+                  isAnimationActive={false}
                   dot={chartData.length <= 10 ? { r: 3, strokeWidth: 0, fill: s.color } : false}
                   activeDot={{ r: 4.5, strokeWidth: 0 }}
                 />

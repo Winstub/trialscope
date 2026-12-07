@@ -20,7 +20,7 @@ function loadHistory() {
   try {
     const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]')
     return Array.isArray(raw)
-      ? raw.filter(h => h && typeof h.query === 'string' && SEARCH_FIELDS[h.field]).slice(0, MAX_HISTORY)
+      ? raw.filter(h => h && typeof h.query === 'string' && h.query.trim() && Object.hasOwn(SEARCH_FIELDS, h.field)).slice(0, MAX_HISTORY)
       : []
   } catch {
     return []
@@ -29,7 +29,7 @@ function loadHistory() {
 
 /**
  * Manages live searches, in-memory fetch caching, cancellation, search history,
- * active tab / cross-filters / sorting, and bidirectional URL synchronization.
+ * active tab, filters, sorting, and shared URLs.
  */
 export default function useTrialSearches() {
   const [boot] = useState(() => readUrlState())
@@ -51,13 +51,17 @@ export default function useTrialSearches() {
   const tokenRef    = useRef(0)
   const idRef       = useRef(1)
   const cacheRef    = useRef(new Map())
-  const bootedRef   = useRef(false)
+  const restoreRef = useRef(0)
 
-  const runSearch = useCallback(async (search, { boot: isBoot = false } = {}) => {
+  const runSearch = useCallback(async (search, { boot: isBoot = false, refresh = false } = {}) => {
+    if (!search.query.trim()) return null
     const key = searchKey(search)
     const existing = searchesRef.current.find(s => s.key === key)
-    if (existing) {
+    if (existing && !refresh) {
       if (!isBoot) {
+        tokenRef.current++
+        abortRef.current?.abort()
+        setLoading(false)
         setActiveTab(existing.id)
         setFilters(EMPTY_FILTERS)
         setSort(null)
@@ -66,7 +70,7 @@ export default function useTrialSearches() {
       }
       return existing
     }
-    if (searchesRef.current.length >= MAX_SEARCHES) return null
+    if (!existing && searchesRef.current.length >= MAX_SEARCHES) return null
 
     abortRef.current?.abort()
     const controller = new AbortController()
@@ -75,12 +79,14 @@ export default function useTrialSearches() {
 
     setPending(search)
     setLoading(true)
-    setError(null)
-    setNotice(null)
+    if (!isBoot) {
+      setError(null)
+      setNotice(null)
+    }
     setProgress(INITIAL_PROGRESS)
 
     try {
-      let data = cacheRef.current.get(key)
+      let data = refresh ? null : cacheRef.current.get(key)
       if (!data) {
         data = await fetchAllStudies(search.query, {
           field: search.field,
@@ -91,16 +97,17 @@ export default function useTrialSearches() {
             }
           },
         })
-        cacheRef.current.set(key, data)
       }
       if (token !== tokenRef.current) return null
+
+      if (!data.incomplete && data.records.length) cacheRef.current.set(key, data)
 
       if (data.records.length === 0) {
         setNotice(search)
         return null
       }
 
-      const id = idRef.current++
+      const id = existing?.id ?? idRef.current++
       const entry = {
         id,
         key,
@@ -113,45 +120,60 @@ export default function useTrialSearches() {
         incomplete: data.incomplete,
         color: SEARCH_COLORS[(id - 1) % SEARCH_COLORS.length],
       }
-      const next = [...searchesRef.current, entry]
+      if (existing && !searchesRef.current.some(s => s.id === id)) return null
+      const next = existing
+        ? searchesRef.current.map(s => s.id === id ? entry : s)
+        : [...searchesRef.current, entry]
       searchesRef.current = next
       setSearches(next)
-      if (!isBoot) {
+      if (!isBoot && !existing) {
         setActiveTab(next.length >= 2 ? 'compare' : id)
         setFilters(EMPTY_FILTERS)
         setSort(null)
       }
-      setHistory(prev => {
-        const merged = [{ query: search.query, field: search.field }, ...prev.filter(h => searchKey(h) !== key)].slice(0, MAX_HISTORY)
-        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(merged)) } catch { /* storage unavailable */ }
-        return merged
-      })
+      setHistory(prev => [
+        { query: search.query, field: search.field },
+        ...prev.filter(h => searchKey(h) !== key),
+      ].slice(0, MAX_HISTORY))
       return entry
     } catch (err) {
       if (err instanceof FetchAbortedError || token !== tokenRef.current) return null
-      setError({ message: err.message ?? 'An unexpected error occurred.', search })
+      setError({ message: err.message ?? 'An unexpected error occurred.', search, refresh })
       return null
     } finally {
       if (token === tokenRef.current) setLoading(false)
     }
   }, [])
 
-  // Restore a shared URL: run its searches in order, then restore the active tab.
+  const stopSearch = useCallback(() => {
+    restoreRef.current++
+    tokenRef.current++
+    abortRef.current?.abort()
+  }, [])
+
   useEffect(() => {
-    if (bootedRef.current || boot.searches.length === 0) return
-    bootedRef.current = true
-    ;(async () => {
-      for (const s of boot.searches) await runSearch(s, { boot: true })
-      const list = searchesRef.current
-      if (list.length >= 2 && (boot.tab === 'compare' || boot.tab === null)) {
-        setActiveTab('compare')
-      } else if (list.length) {
-        const idx = Number(boot.tab)
-        setActiveTab((Number.isInteger(idx) && list[idx] ? list[idx] : list[list.length - 1]).id)
+    if (!boot.searches.length) return
+    const restore = ++restoreRef.current
+
+    async function restoreSearches() {
+      const entries = []
+      for (const search of boot.searches) {
+        if (restore !== restoreRef.current) return
+        entries.push(await runSearch(search, { boot: true }))
       }
+      if (restore !== restoreRef.current) return
+
+      const list = searchesRef.current
+      setActiveTab(list.length >= 2 && (boot.tab === 'compare' || boot.tab === null)
+        ? 'compare'
+        : (entries[Number(boot.tab)] ?? list.at(-1))?.id ?? null)
       setReady(true)
-    })()
-  }, [boot, runSearch])
+    }
+
+    // Let Strict Mode discard the first effect before starting a request.
+    queueMicrotask(restoreSearches)
+    return stopSearch
+  }, [boot, runSearch, stopSearch])
 
   // Keep the address bar and document title in sync so any view is shareable.
   useEffect(() => {
@@ -166,41 +188,34 @@ export default function useTrialSearches() {
       : 'TrialScope — ClinicalTrials.gov Analytics'
   }, [ready, searches, activeTab, filters, sort, dir])
 
-  const cancelLoading = useCallback(() => {
-    abortRef.current?.abort()
-    tokenRef.current++
+  function cancelLoading() {
+    stopSearch()
+    if (!ready) {
+      const list = searchesRef.current
+      setActiveTab(list.length >= 2 ? 'compare' : list[0]?.id ?? null)
+    }
     setLoading(false)
     setReady(true)
-  }, [])
+  }
 
-  const selectTab = useCallback((tab) => {
+  function selectTab(tab) {
+    if (tab === activeTab) return
     setActiveTab(tab)
     setFilters(EMPTY_FILTERS)
     setSort(null)
-  }, [])
+  }
 
-  const removeSearch = useCallback((id) => {
+  function removeSearch(id) {
     const next = searchesRef.current.filter(s => s.id !== id)
     searchesRef.current = next
     setSearches(next)
-    if (next.length === 0) {
-      setActiveTab(null)
-      setFilters(EMPTY_FILTERS)
-    } else if (next.length === 1) {
-      selectTab(next[0].id)
-    } else {
-      setActiveTab(cur => {
-        if (cur !== id) return cur
-        setFilters(EMPTY_FILTERS)
-        setSort(null)
-        return 'compare'
-      })
-    }
-  }, [selectTab])
+    if (!next.length) selectTab(null)
+    else if (next.length === 1) selectTab(next[0].id)
+    else if (activeTab === id) selectTab('compare')
+  }
 
-  const clearAll = useCallback(() => {
-    abortRef.current?.abort()
-    tokenRef.current++
+  function clearAll() {
+    stopSearch()
     searchesRef.current = []
     setSearches([])
     setActiveTab(null)
@@ -209,12 +224,17 @@ export default function useTrialSearches() {
     setLoading(false)
     setFilters(EMPTY_FILTERS)
     setSort(null)
-  }, [])
+    setReady(true)
+  }
 
-  const clearHistory = useCallback(() => {
-    setHistory([])
-    try { localStorage.removeItem(HISTORY_KEY) } catch { /* storage unavailable */ }
-  }, [])
+  useEffect(() => {
+    try {
+      if (history.length) localStorage.setItem(HISTORY_KEY, JSON.stringify(history))
+      else localStorage.removeItem(HISTORY_KEY)
+    } catch { /* storage unavailable */ }
+  }, [history])
+
+  const clearHistory = () => setHistory([])
 
   const handleSearch = useCallback((query, field = 'intr') => runSearch({ query: query.trim(), field }), [runSearch])
 
@@ -239,7 +259,8 @@ export default function useTrialSearches() {
     activeTab,
     activeResult,
     showCompare,
-    hasResults: searches.length > 0,
+    ready,
+    hasResults: ready && searches.length > 0,
     atMax: searches.length >= MAX_SEARCHES,
     loading,
     pending,

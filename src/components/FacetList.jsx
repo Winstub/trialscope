@@ -20,7 +20,6 @@ export default function FacetList({
   const total = items.reduce((s, i) => s + i.count, 0)
   // Always keep selected rows visible even if outside top-N
   const visible = showAll ? items : items.filter((it, idx) => idx < maxRows || selected.includes(it.key))
-  const anySelected = selected.length > 0
 
   return (
     <div className="card p-5 h-full flex flex-col">
@@ -48,7 +47,7 @@ export default function FacetList({
                     isSel
                       ? 'bg-brand-50 ring-1 ring-brand-200'
                       : 'hover:bg-slate-50'
-                  } ${anySelected && !isSel ? 'opacity-55 hover:opacity-100' : ''}`}
+                  }`}
                 >
                   <span className="flex items-baseline justify-between gap-3 text-xs">
                     <span className={`truncate ${isSel ? 'font-semibold text-slate-900' : it.muted ? 'text-slate-500' : 'text-slate-700'}`}>
@@ -77,7 +76,8 @@ export default function FacetList({
         <button
           type="button"
           onClick={() => setShowAll(s => !s)}
-          className="mt-2.5 text-xs font-semibold text-brand-700 hover:text-brand-800 hover:underline self-start"
+          aria-expanded={showAll}
+          className="mt-2.5 no-print text-xs font-semibold text-brand-700 hover:text-brand-800 hover:underline self-start"
         >
           {showAll ? 'Show fewer' : `Show all ${fmt(items.length)}`}
         </button>

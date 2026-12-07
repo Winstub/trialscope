@@ -38,34 +38,28 @@ export const STATUS_GROUP_CONFIG = {
   recruiting: {
     label: 'Overall Recruiting',
     shortLabel: 'Open to enrollment',
-    sublabel: 'Not Yet + Recruiting + Enrolling by Invitation',
     color: STATUS_GROUP_COLORS.recruiting,
     bg: 'bg-emerald-50',
     border: 'border-emerald-200',
     text: 'text-emerald-900',
-    badge: 'bg-emerald-100 text-emerald-900',
     statuses: OPEN_STATUSES,
   },
   active: {
     label: 'Active, Not Recruiting',
     shortLabel: 'Active, not recruiting',
-    sublabel: 'Enrollment closed; study ongoing',
     color: STATUS_GROUP_COLORS.active,
     bg: 'bg-blue-50',
     border: 'border-blue-200',
     text: 'text-blue-900',
-    badge: 'bg-blue-100 text-blue-900',
     statuses: ['ACTIVE_NOT_RECRUITING'],
   },
   no_longer: {
     label: 'No Longer Recruiting',
     shortLabel: 'Completed / closed',
-    sublabel: 'Completed + Terminated + Suspended + Withdrawn + Unknown',
     color: STATUS_GROUP_COLORS.no_longer,
     bg: 'bg-slate-100',
     border: 'border-slate-200',
     text: 'text-slate-800',
-    badge: 'bg-slate-100 text-slate-800',
     statuses: [
       'COMPLETED', 'TERMINATED', 'SUSPENDED', 'WITHDRAWN', 'UNKNOWN',
       'NO_LONGER_AVAILABLE', 'TEMPORARILY_NOT_AVAILABLE', 'APPROVED_FOR_MARKETING', 'WITHHELD',
@@ -85,7 +79,7 @@ export const GROUP_FILTERS = [
 export const GROUP_FILTER_KEYS = Object.fromEntries(GROUP_FILTERS.map(f => [f.key, f.keys]))
 
 export const PHASE_CONFIG = {
-  EARLY_PHASE1: { label: 'Early Phase 1',  shortLabel: 'Early Ph 1', color: PHASE_COLORS.EARLY_PHASE1, order: 0 },
+  EARLY_PHASE1: { label: 'Early Phase 1',  shortLabel: 'Early Ph 1', color: PHASE_COLORS.EARLY_PHASE1 },
   PHASE1:       { label: 'Phase 1',        shortLabel: 'Phase 1',    color: PHASE_COLORS.PHASE1,       order: 1 },
   PHASE2:       { label: 'Phase 2',        shortLabel: 'Phase 2',    color: PHASE_COLORS.PHASE2,       order: 2 },
   PHASE3:       { label: 'Phase 3',        shortLabel: 'Phase 3',    color: PHASE_COLORS.PHASE3,       order: 3 },

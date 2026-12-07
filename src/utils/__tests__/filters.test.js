@@ -195,6 +195,13 @@ describe('URL state serialization and search tokens', () => {
     expect(searchKey({ field: 'intr', query: ' CAR-T ' })).toBe('intr:car-t')
   })
 
+  it('preserves literal scope prefixes and embedded line breaks in intervention queries', () => {
+    const search = { field: 'intr', query: 'cond:literal\nquery' }
+    expect(searchToken(search)).toBe('intr:cond:literal\nquery')
+    expect(parseSearchToken(searchToken(search))).toEqual(search)
+    expect(readUrlState('?status=RECRUITING&status=RECRUITING').filters.status).toEqual(['RECRUITING'])
+  })
+
   it('round-trips single-search URL state including filters and sort', () => {
     const qs = buildUrlSearch({
       searches: [{ field: 'intr', query: 'CAR-T' }, { field: 'cond', query: 'glioma' }],
@@ -213,7 +220,7 @@ describe('URL state serialization and search tokens', () => {
       sort: 'enrollment',
       dir: 'asc',
     })
-    expect(qs.startsWith('?')).toBe(true)
+    expect(qs).toBe('?q=CAR-T&q=cond%3Aglioma&t=0&status=RECRUITING&status=ACTIVE_NOT_RECRUITING&phase=PHASE2&cls=INDUSTRY&country=United+States&sponsor=Novartis&enr=3&from=2018&to=2024&tq=pediatric&sort=enrollment&dir=asc')
     const parsed = readUrlState(qs)
     expect(parsed).toEqual({
       searches: [{ field: 'intr', query: 'CAR-T' }, { field: 'cond', query: 'glioma' }],

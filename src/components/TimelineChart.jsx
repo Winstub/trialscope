@@ -26,8 +26,8 @@ function TimelineTooltip({ active, payload, label }) {
   )
 }
 
-/** Trials started per calendar year; click a bar to filter by year or year range. */
-export default function TimelineChart({ timelineByYear, yearFrom, yearTo, onSelectYear, onClear }) {
+/** Trials started per calendar year; filter by year or year range. */
+export default function TimelineChart({ timelineByYear, yearFrom, yearTo, availableYears, onSelectYear, onChangeBound, onClear }) {
   const noDate = timelineByYear.__no_date__
   const noDateTotal = noDate ? noDate.recruiting + noDate.active + noDate.no_longer : 0
 
@@ -59,13 +59,13 @@ export default function TimelineChart({ timelineByYear, yearFrom, yearTo, onSele
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h3 className="card-title">Trials started per year</h3>
-          <p className="card-sub">Click a year to filter · click a second year to select a range</p>
+          <p className="card-sub">Select a bar or choose a year range</p>
         </div>
         {anySel && (
           <button
             type="button"
             onClick={onClear}
-            className="text-xs font-semibold text-brand-800 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-full px-2.5 py-1 inline-flex items-center gap-1 transition-colors tabular-nums"
+            className="no-print text-xs font-semibold text-brand-800 bg-brand-50 hover:bg-brand-100 border border-brand-200 rounded-full px-2.5 py-1 inline-flex items-center gap-1 transition-colors tabular-nums"
           >
             {yearFrom === yearTo ? yearFrom : `${yearFrom ?? '…'}–${yearTo ?? '…'}`}
             <X className="w-3 h-3" aria-hidden="true" />
@@ -74,18 +74,37 @@ export default function TimelineChart({ timelineByYear, yearFrom, yearTo, onSele
         )}
       </div>
 
+      {(availableYears.length > 0 || anySel) && (
+        <div className="no-print mt-3 flex flex-wrap gap-3" role="group" aria-label="Filter by start year">
+          {[['yearFrom', 'From', yearFrom], ['yearTo', 'To', yearTo]].map(([key, label, value]) => (
+            <label key={key} className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
+              {label}
+              <select
+                value={value ?? ''}
+                onChange={e => onChangeBound(key, e.target.value ? Number(e.target.value) : null)}
+                className="rounded-md border border-slate-400 bg-white px-2 py-1.5 tabular-nums"
+              >
+                <option value="">Any year</option>
+                {[...new Set([...availableYears, ...(value === null ? [] : [String(value)])])]
+                  .sort((a, b) => Number(a) - Number(b))
+                  .map(year => <option key={year} value={year}>{year}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
+
       {data.length === 0 ? (
         <div className="mt-3 flex-1 flex items-center">
           <div className="w-full"><ChartEmpty message="No start dates recorded for these trials." heightClass="h-56" /></div>
         </div>
       ) : (
-        <div className="mt-3" role="img" aria-label={`Bar chart of trials started per year, ${data[0].year} to ${data[data.length - 1].year}`}>
+        <div className="mt-3" role="group" aria-label={`Bar chart of trials started per year, ${data[0].year} to ${data[data.length - 1].year}`}>
           <ResponsiveContainer width="100%" height={240}>
             <BarChart
               data={data}
               margin={{ top: 18, right: 8, bottom: 0, left: 0 }}
               barCategoryGap="14%"
-              onClick={s => { if (s?.activeLabel) onSelectYear(Number(s.activeLabel)) }}
               style={{ cursor: 'pointer' }}
             >
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={CHART_TOKENS.grid} />
@@ -116,7 +135,7 @@ export default function TimelineChart({ timelineByYear, yearFrom, yearTo, onSele
               {STATUS_GROUP_ORDER.map(k => {
                 const color = STATUS_GROUP_CONFIG[k].color
                 return (
-                  <Bar key={k} dataKey={k} stackId="a" fill={color}>
+                  <Bar key={k} dataKey={k} stackId="a" fill={color} onClick={row => onSelectYear(Number(row.year))} isAnimationActive={false}>
                     {data.map(d => (
                       <Cell key={d.year} fill={color} fillOpacity={anySel && !isInRange(d.year) ? 0.22 : 1} />
                     ))}

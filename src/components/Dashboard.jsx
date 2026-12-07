@@ -100,13 +100,19 @@ export default function Dashboard({ entry, filters, setFilters, filtered, sorted
     }))
   const condItems = topN(condCounts, 50).map(([k, n]) => ({ key: k, label: k, count: n }))
 
-  function selectYear(y) {
-    const { yearFrom: a, yearTo: b } = filters
-    if (a === null && b === null) set({ yearFrom: y, yearTo: y })
-    else if (a === b) {
-      if (a === y) set({ yearFrom: null, yearTo: null })
-      else set({ yearFrom: Math.min(a, y), yearTo: Math.max(a, y) })
-    } else set({ yearFrom: y, yearTo: y })
+  function selectYear(year) {
+    const selected = filters.yearFrom === year && filters.yearTo === year
+    set({ yearFrom: selected ? null : year, yearTo: selected ? null : year })
+  }
+
+  function changeYearBound(key, year) {
+    setFilters(previous => {
+      const next = { ...previous, [key]: year }
+      if (next.yearFrom !== null && next.yearTo !== null && next.yearFrom > next.yearTo) {
+        next[key === 'yearFrom' ? 'yearTo' : 'yearFrom'] = year
+      }
+      return next
+    })
   }
 
   function cellClick(phase, status) {
@@ -147,6 +153,12 @@ export default function Dashboard({ entry, filters, setFilters, filtered, sorted
         </div>
       )}
 
+      {chips.length > 0 && (
+        <p className="print-only text-xs text-slate-700 [overflow-wrap:anywhere]">
+          Active filters · {chips.map(chip => chip.label).join(' · ')}
+        </p>
+      )}
+
       <KpiStrip
         query={entry.query}
         field={entry.field}
@@ -156,7 +168,7 @@ export default function Dashboard({ entry, filters, setFilters, filtered, sorted
         onFilter={(dim, vals) => set({ [dim]: vals })}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 [&>*]:min-w-0">
         <StatusDonutChart counts={statusCounts} selected={filters.status} onToggle={toggle('status')} />
         <FacetList
           title="Development phase"
@@ -175,13 +187,15 @@ export default function Dashboard({ entry, filters, setFilters, filtered, sorted
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 [&>*]:min-w-0">
         <div className="lg:col-span-2">
           <TimelineChart
             timelineByYear={stats.timelineByYear}
             yearFrom={filters.yearFrom}
             yearTo={filters.yearTo}
+            availableYears={Object.keys(entry.stats.timelineByYear).filter(year => year !== '__no_date__')}
             onSelectYear={selectYear}
+            onChangeBound={changeYearBound}
             onClear={() => set({ yearFrom: null, yearTo: null })}
           />
         </div>
@@ -200,7 +214,7 @@ export default function Dashboard({ entry, filters, setFilters, filtered, sorted
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 [&>*]:min-w-0">
         <FacetList
           title="Top sponsors"
           subtitle="By number of trials"
@@ -221,7 +235,7 @@ export default function Dashboard({ entry, filters, setFilters, filtered, sorted
         />
         <FacetList
           title="Top conditions"
-          subtitle="Click to filter the trial table"
+          subtitle="Filter by condition keyword"
           items={condItems}
           selected={condItems.some(i => i.key === filters.text.trim()) ? [filters.text.trim()] : []}
           onToggle={k => set({ text: filters.text.trim() === k ? '' : k })}

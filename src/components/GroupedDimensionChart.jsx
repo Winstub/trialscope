@@ -94,7 +94,6 @@ export default function GroupedDimensionChart({
         <div className="pt-3"><ChartEmpty message="No data available for the active filters." heightClass="h-32" /></div>
       ) : (
         <div className="pt-3">
-          {/* Status group toggle pills */}
           <div className="flex flex-wrap gap-2 mb-4" role="group" aria-label="Status groups to plot">
             {STATUS_GROUP_ORDER.map(key => {
               const { label, color } = STATUS_GROUP_CONFIG[key]
@@ -109,7 +108,7 @@ export default function GroupedDimensionChart({
                   className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-colors"
                   style={
                     isActive
-                      ? { backgroundColor: color, borderColor: color, color: '#ffffff' }
+                      ? { backgroundColor: '#0f172a', borderColor: '#0f172a', color: '#ffffff' }
                       : { backgroundColor: '#ffffff', borderColor: '#cbd5e1', color: '#475569' }
                   }
                 >
@@ -130,6 +129,7 @@ export default function GroupedDimensionChart({
           <ResponsiveContainer width="100%" height={chartHeight}>
             <BarChart
               data={data}
+              accessibilityLayer
               layout="vertical"
               barCategoryGap="28%"
               barGap={3}
@@ -156,6 +156,7 @@ export default function GroupedDimensionChart({
               {STATUS_GROUP_ORDER.map(key =>
                 activeGroups.has(key) ? (
                   <Bar
+                    isAnimationActive={false}
                     key={key}
                     dataKey={key}
                     name={STATUS_GROUP_CONFIG[key].label}

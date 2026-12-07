@@ -101,6 +101,7 @@ export default function ComparisonDimensionChart({
           <ResponsiveContainer width="100%" height={chartHeight}>
             <BarChart
               data={data}
+              accessibilityLayer
               layout="vertical"
               barCategoryGap="28%"
               barGap={2}
@@ -127,6 +128,7 @@ export default function ComparisonDimensionChart({
               <Tooltip content={<ComparisonTooltip normalize={normalize} />} cursor={{ fill: CHART_TOKENS.cursorLight }} />
               {searches.map(s => (
                 <Bar
+                  isAnimationActive={false}
                   key={s.id}
                   dataKey={s.id}
                   name={s.query}

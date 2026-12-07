@@ -33,6 +33,7 @@ export default function App() {
       await navigator.clipboard.writeText(window.location.href)
     } catch {
       window.prompt('Copy this link:', window.location.href)
+      return
     }
     setCopied(true)
     clearTimeout(copyTimerRef.current)
@@ -47,7 +48,7 @@ export default function App() {
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:px-3 focus:py-2 focus:bg-white focus:rounded-lg focus:shadow"
       >
-        Skip to results
+        Skip to main content
       </a>
 
       <div className="no-print"><Header /></div>
@@ -58,6 +59,7 @@ export default function App() {
         loading={loading}
         history={state.history}
         atMax={state.atMax}
+        restoring={!state.ready}
         hasResults={hasResults}
         canExport={showCompare || Boolean(activeResult)}
         copied={copied}
@@ -71,10 +73,10 @@ export default function App() {
         onClearAll={state.clearAll}
       />
 
-      <main id="main" className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <main id="main" tabIndex={-1} className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
         {hasResults && (
-          <div className="print-only text-xs text-slate-600 pb-2 border-b border-slate-200">
-            TrialScope · {state.searches.map(s => s.query).join(' vs ')} · generated{' '}
+          <div className="print-only text-xs [overflow-wrap:anywhere] text-slate-600 pb-2 border-b border-slate-200">
+            TrialScope · {activeResult?.query ?? state.searches.map(s => s.query).join(' vs ')} · generated{' '}
             {new Date().toLocaleDateString('en-US', { dateStyle: 'long' })} · data from ClinicalTrials.gov
           </div>
         )}
@@ -91,16 +93,16 @@ export default function App() {
         )}
         {loading && !hasResults && <DashboardSkeleton />}
 
-        {error && !loading && (
+        {error && state.ready && !loading && (
           <ErrorBanner error={error} onRetry={state.runSearch} onDismiss={state.dismissError} />
         )}
 
-        {notice && !loading && (
+        {notice && state.ready && !loading && (
           <NoResultsCard notice={notice} onRunSearch={state.runSearch} />
         )}
 
         {showCompare && (
-          <ComparisonView key={state.searches.map(s => s.id).join('-')} searches={state.searches} />
+          <ComparisonView key={state.searches.map(s => s.id).join('-')} searches={state.searches} onRetry={state.runSearch} loading={loading} />
         )}
 
         {activeResult && !showCompare && (
@@ -114,7 +116,7 @@ export default function App() {
                       style={{ backgroundColor: activeResult.color }}
                       aria-hidden="true"
                     />
-                    <span className="break-words">{activeResult.query}</span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{activeResult.query}</span>
                   </span>
                   <span className="text-slate-500 font-medium text-sm sm:text-base">
                     · {SEARCH_FIELDS[activeResult.field].label.toLowerCase()} search
@@ -128,15 +130,16 @@ export default function App() {
               </div>
               <p className="text-xs text-slate-500 flex items-center gap-1.5 no-print">
                 <Filter className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-                Click any chart element to cross-filter every view and the trial table
+                Select a filter to update the dashboard and trial table
               </p>
             </div>
 
             {(activeResult.truncated || activeResult.incomplete) && (
-              <PartialResultsBanner entry={activeResult} />
+              <PartialResultsBanner entry={activeResult} onRetry={() => state.runSearch(activeResult, { refresh: true })} loading={loading} />
             )}
 
             <Dashboard
+              key={activeResult.id}
               entry={activeResult}
               filters={state.filters}
               setFilters={state.setFilters}
@@ -155,7 +158,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-slate-200/90 bg-white mt-10">
+      <footer className="no-print border-t border-slate-200/90 bg-white mt-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row gap-1.5 sm:items-center sm:justify-between text-xs text-slate-500">
           <span>
             Data from{' '}

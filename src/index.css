@@ -6,9 +6,8 @@
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body {
-    @apply bg-surface-canvas text-slate-800 antialiased overflow-x-clip;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    font-feature-settings: 'cv11', 'ss01';
+    @apply bg-surface-canvas text-slate-800 antialiased;
+    font-family: system-ui, -apple-system, sans-serif;
   }
   :focus-visible {
     @apply outline-none ring-2 ring-brand-700 ring-offset-2 ring-offset-white rounded-md;
@@ -55,7 +54,7 @@
 @keyframes shimmer { to { transform: translateX(100%); } }
 
 .recharts-tooltip-wrapper { z-index: 50 !important; }
-.recharts-surface:focus, .recharts-wrapper:focus { outline: none; }
+
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { @apply bg-slate-100; }
@@ -84,5 +83,19 @@
   .print-only { display: block !important; }
   .card { box-shadow: none !important; border-color: #cbd5e1 !important; break-inside: avoid; page-break-inside: avoid; }
   main { max-width: none !important; padding: 0 !important; }
-  .print-break { break-before: page; }
+  .print-table { overflow: visible !important; break-inside: auto; }
+  .print-table table { width: 100%; min-width: 0; table-layout: fixed; font-size: 9pt; }
+  .print-table th, .print-table td {
+    min-width: 0;
+    padding: 3px 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .print-table th:first-child { width: 12%; }
+  .print-table .line-clamp-2, .print-table .truncate { display: block; white-space: normal; overflow: visible; }
+  .print-table tr { break-inside: avoid; }
+  .phase-matrix th { min-width: 0; }
+  .phase-matrix th span { white-space: normal; overflow-wrap: anywhere; padding-inline: 2px; }
+  .print-table td .whitespace-nowrap { white-space: normal; }
+  .print-table td svg { display: none; }
 }

@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import { PartialResultsBanner } from './StatusBanners.jsx'
 import ComparisonSummary from './ComparisonSummary.jsx'
 import ComparisonDimensionChart from './ComparisonDimensionChart.jsx'
 import ComparisonTimeline from './ComparisonTimeline.jsx'
 import { DIMENSION_CONFIG, DIMENSION_ORDER, GROUP_FILTERS } from '../utils/constants.js'
 
-export default function ComparisonView({ searches }) {
+export default function ComparisonView({ searches, onRetry, loading }) {
   const [groupFilter, setGroupFilter] = useState('all')
   const [normalize, setNormalize] = useState(false)
 
@@ -12,7 +13,10 @@ export default function ComparisonView({ searches }) {
 
   return (
     <div className="space-y-5">
-      {/* Global filter toolbar */}
+      <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Compare searches</h2>
+      {searches.filter(s => s.truncated || s.incomplete).map(s => (
+        <PartialResultsBanner key={s.id} entry={s} showQuery onRetry={() => onRetry(s, { refresh: true })} loading={loading} />
+      ))}
       <div className="flex items-center gap-2.5 flex-wrap bg-white border border-slate-200/90 rounded-xl px-3.5 py-2.5 shadow-card">
         <div className="flex flex-wrap bg-slate-100 rounded-lg p-0.5 gap-0.5" role="group" aria-label="Filter comparison by recruitment status">
           {GROUP_FILTERS.map(f => {
@@ -51,10 +55,8 @@ export default function ComparisonView({ searches }) {
         </span>
       </div>
 
-      {/* Summary table */}
       <ComparisonSummary searches={searches} />
 
-      {/* Dimension charts */}
       <div className="space-y-2.5">
         {DIMENSION_ORDER.map((dimKey, i) => (
           <ComparisonDimensionChart
@@ -69,7 +71,6 @@ export default function ComparisonView({ searches }) {
         ))}
       </div>
 
-      {/* Timeline */}
       <ComparisonTimeline searches={searches} groupFilter={groupFilter} />
     </div>
   )

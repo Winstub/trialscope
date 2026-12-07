@@ -14,7 +14,7 @@ export function DashboardSkeleton() {
           <div key={i} className="card p-4 space-y-2.5">
             <Sk className="h-3.5 w-20" />
             <Sk className="h-7 w-16" />
-            <Sk className="h-3 w-28" />
+            <Sk className="h-3 w-28 max-w-full" />
           </div>
         ))}
       </div>
@@ -48,16 +48,16 @@ export function DashboardSkeleton() {
 export default function LoadingProgress({ loaded, total, query, page, retry, onCancel }) {
   const pct = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 0
   return (
-    <div className="card p-4 sm:p-5" role="status" aria-live="polite">
+    <div className="card p-4 sm:p-5 no-print">
       <div className="flex items-center gap-3">
         <Loader2 className="w-5 h-5 text-brand-700 animate-spin flex-shrink-0" aria-hidden="true" />
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0" role="status">
           <p className="text-sm font-semibold text-slate-900 truncate">
             Fetching trials for <span className="text-brand-700">“{query}”</span>
           </p>
           <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
             {retry
-              ? `ClinicalTrials.gov asked us to slow down — retrying (attempt ${retry.attempt}) in ${Math.ceil(retry.waitMs / 1000)}s…`
+              ? `Retrying ClinicalTrials.gov (attempt ${retry.attempt}) in ${Math.ceil(retry.waitMs / 1000)}s…`
               : total > 0
                 ? `${fmt(loaded)} of ${fmt(total)} studies loaded${page ? ` · page ${page}` : ''} (${pct}%)`
                 : 'Contacting ClinicalTrials.gov…'}
@@ -78,7 +78,7 @@ export default function LoadingProgress({ loaded, total, query, page, retry, onC
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={pct}
+        aria-valuenow={total > 0 ? pct : undefined}
         aria-label="Loading progress"
       >
         <div

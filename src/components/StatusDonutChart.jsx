@@ -52,7 +52,8 @@ export default function StatusDonutChart({ counts, selected = [], onToggle }) {
                   innerRadius="64%"
                   outerRadius="94%"
                   paddingAngle={1.5}
-                  onClick={d => onToggle(d.key)}
+                  onClick={d => onToggle(d.payload.key)}
+                  isAnimationActive={false}
                   cursor="pointer"
                 >
                   {data.map(d => (
@@ -86,10 +87,10 @@ export default function StatusDonutChart({ counts, selected = [], onToggle }) {
                       isSel
                         ? 'bg-brand-50 text-slate-900 font-semibold ring-1 ring-brand-200'
                         : 'hover:bg-slate-50 text-slate-700'
-                    } ${anySel && !isSel ? 'opacity-60 hover:opacity-100' : ''}`}
+                    }`}
                   >
                     <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: d.color }} aria-hidden="true" />
-                    <span className="truncate">{d.label}</span>
+                    <span className="min-w-0 text-left">{d.label}</span>
                     <span className="ml-auto tabular-nums font-medium text-slate-700 pl-1">{fmt(d.value)}</span>
                   </button>
                 </li>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { axisLabel } from '../utils/format.js'
 import { CHART_TOKENS } from '../utils/tokens.js'
@@ -65,13 +65,15 @@ export function CollapsibleChartCard({
   children,
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded)
+  const contentId = useId()
   return (
-    <div className="card overflow-hidden">
+    <div className={`card overflow-hidden ${expanded ? '' : 'no-print'}`}>
       <button
         type="button"
         aria-expanded={expanded}
+        aria-controls={expanded ? contentId : undefined}
         onClick={() => setExpanded(e => !e)}
-        className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-left hover:bg-slate-50/80 transition-colors"
+        className="w-full flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 text-left hover:bg-slate-50/80 transition-colors focus-visible:ring-inset"
       >
         <div className="min-w-0">
           <span className="card-title">{title}</span>
@@ -85,7 +87,7 @@ export function CollapsibleChartCard({
             : <ChevronDown className="w-4 h-4 text-slate-500" aria-hidden="true" />}
         </div>
       </button>
-      {expanded && <div className="px-4 sm:px-5 pb-5 pt-1 border-t border-slate-100/80">{children}</div>}
+      {expanded && <div id={contentId} className="px-4 sm:px-5 pb-5 pt-1 border-t border-slate-100/80">{children}</div>}
     </div>
   )
 }

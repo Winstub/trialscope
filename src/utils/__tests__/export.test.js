@@ -72,5 +72,6 @@ describe('sortRows', () => {
     expect(sortRows(sampleRows, 'enrollment', 'desc').map(r => r.id)).toEqual(['NCT00000002', 'NCT00000001'])
     expect(sortRows(sampleRows, 'phase', 'desc').map(r => r.id)).toEqual(['NCT00000001', 'NCT00000002'])
     expect(sortRows(sampleRows, null, 'asc')).toBe(sampleRows)
+    expect(sortRows(sampleRows, 'constructor', 'asc')).toBe(sampleRows)
   })
 })

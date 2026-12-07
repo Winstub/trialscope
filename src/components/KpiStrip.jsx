@@ -8,11 +8,11 @@ import { KPI_TONES, OPEN_STATUSES } from '../utils/tokens.js'
 function Kpi({ icon: Icon, label, value, sub, tone = 'slate', onClick, active, title, ext, count }) {
   const body = (
     <>
-      <div className={`flex items-center gap-2 text-xs font-medium text-slate-600 ${ext ? 'pr-6' : ''}`}>
-        <span className={`w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 ${KPI_TONES[tone]}`} aria-hidden="true">
+      <div className={`flex items-start gap-1.5 text-xs font-medium text-slate-600 ${ext ? 'pr-3' : ''}`}>
+        <span className={`w-5 h-5 rounded-lg flex items-center justify-center flex-shrink-0 ${KPI_TONES[tone]}`} aria-hidden="true">
           <Icon className="w-3.5 h-3.5" />
         </span>
-        <span className="truncate">{label}</span>
+        <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">{label}</span>
       </div>
       <p className="mt-2.5 text-xl sm:text-2xl font-bold tracking-tight text-slate-900 tabular-nums leading-none">
         {value}
@@ -23,7 +23,7 @@ function Kpi({ icon: Icon, label, value, sub, tone = 'slate', onClick, active, t
 
   const extTitle = ext ? ctgovTitle(count, ext) : undefined
   const extIcon = <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-  const base = 'card p-4 text-left block w-full h-full'
+  const base = 'card p-3 sm:p-4 text-left block w-full h-full'
 
   if (ext && !onClick) {
     return (
@@ -37,7 +37,7 @@ function Kpi({ icon: Icon, label, value, sub, tone = 'slate', onClick, active, t
       >
         {body}
         <span
-          className="absolute top-3.5 right-3.5 text-slate-400 group-hover:text-brand-700 transition-colors"
+          className="absolute top-3 right-2.5 text-slate-600 group-hover:text-brand-700 transition-colors"
           aria-hidden="true"
         >
           {extIcon}
@@ -64,7 +64,7 @@ function Kpi({ icon: Icon, label, value, sub, tone = 'slate', onClick, active, t
           rel="noopener noreferrer"
           title={extTitle}
           aria-label={extTitle}
-          className="absolute top-2.5 right-2.5 p-1.5 rounded-lg text-slate-400 hover:text-brand-700 hover:bg-brand-50 focus-visible:text-brand-700 transition-colors"
+          className="absolute top-1.5 right-1 p-1.5 rounded-lg text-slate-600 hover:text-brand-700 hover:bg-brand-50 focus-visible:text-brand-700 transition-colors"
         >
           {extIcon}
         </a>
@@ -122,7 +122,7 @@ export default function KpiStrip({ records, unfilteredTotal, filters, onFilter, 
         tone="green"
         label="Open to enrollment"
         value={fmt(k.open)}
-        sub={`${pct(k.open, k.n)} · recruiting or not yet`}
+        sub={`${pct(k.open, k.n)} of trials`}
         onClick={() => onFilter('status', openActive ? [] : OPEN_STATUSES)}
         active={openActive}
         title="Filter to trials that are not yet recruiting, recruiting or enrolling by invitation"

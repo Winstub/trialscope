@@ -184,6 +184,7 @@ describe('fetchAllStudies query building and pagination (offline)', () => {
   const originalFetch = globalThis.fetch
   afterEach(() => {
     globalThis.fetch = originalFetch
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
@@ -229,7 +230,12 @@ describe('fetchAllStudies query building and pagination (offline)', () => {
     expect(urls).toHaveLength(2)
     const u1 = new URL(urls[0])
     expect(u1.origin + u1.pathname).toBe('https://clinicaltrials.gov/api/v2/studies')
-    expect(u1.searchParams.get('query.cond')).toBe('glioma')
+    expect(Object.fromEntries(u1.searchParams)).toEqual({
+      'query.cond': 'glioma',
+      pageSize: '1000',
+      countTotal: 'true',
+      fields: 'NCTId,BriefTitle,OverallStatus,Phase,StartDate,CompletionDate,InterventionName,InterventionDescription,InterventionType,StudyType,LeadSponsorName,LeadSponsorClass,StdAge,Sex,DesignPrimaryPurpose,DesignAllocation,DesignMasking,Condition,EnrollmentCount,EnrollmentType,LocationCountry',
+    })
     expect(u1.searchParams.get('pageSize')).toBe('1000')
     expect(u1.searchParams.get('countTotal')).toBe('true')
     expect(u1.searchParams.get('pageToken')).toBeNull()
@@ -241,12 +247,50 @@ describe('fetchAllStudies query building and pagination (offline)', () => {
     expect(res.truncated).toBe(false)
     expect(res.incomplete).toBeNull()
     expect(res.records.map(r => r.id)).toEqual(['NCT001', 'NCT002'])
-    expect(progress).toHaveLength(2)
+    expect(res.records[0].title).toBe('First Updated')
+    expect(progress).toEqual([
+      { loaded: 1, total: 2, page: 1 },
+      { loaded: 2, total: 2, page: 2 },
+    ])
+  })
+
+  it('honors Retry-After and returns partial results when a later page fails', async () => {
+    vi.useFakeTimers()
+    const record = { protocolSection: { identificationModule: { nctId: 'NCT001' } } }
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '2' } }))
+      .mockResolvedValueOnce(Response.json({ totalCount: 2, nextPageToken: 'next', studies: [record] }))
+      .mockResolvedValueOnce(new Response('invalid page', { status: 400 }))
+    const onProgress = vi.fn()
+    const request = fetchAllStudies('A & B', { field: 'term', onProgress })
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(onProgress).toHaveBeenCalledWith({
+      loaded: 0, total: 0, page: 0, retry: { attempt: 1, waitMs: 2000 },
+    })
+    await vi.advanceTimersByTimeAsync(1)
+    const result = await request
+    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(new URL(fetch.mock.calls[1][0]).searchParams.get('query.term')).toBe('A & B')
+    expect(result.records.map(r => r.id)).toEqual(['NCT001'])
+    expect(result.totalCount).toBe(2)
+    expect(result.truncated).toBe(false)
+    expect(result.incomplete).toContain('invalid page')
+  })
+
+  it('stops after twenty pages when the API still has a next page', async () => {
+    globalThis.fetch = vi.fn(async () => Response.json({ totalCount: 20_001, nextPageToken: 'next' }))
+    const result = await fetchAllStudies('CAR-T')
+    expect(fetch).toHaveBeenCalledTimes(20)
+    expect(new URL(fetch.mock.calls[0][0]).searchParams.get('query.intr')).toBe('CAR-T')
+    expect(result).toEqual({ records: [], totalCount: 20_001, truncated: true, incomplete: null })
   })
 
   it('throws FetchAbortedError when signal is already aborted', async () => {
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error('Unexpected fetch during abort test'))
     const controller = new AbortController()
     controller.abort()
     await expect(fetchAllStudies('CAR-T', { signal: controller.signal })).rejects.toBeInstanceOf(FetchAbortedError)
+    expect(fetch).not.toHaveBeenCalled()
   })
 })

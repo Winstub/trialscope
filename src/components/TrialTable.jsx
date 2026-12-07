@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ExternalLink, Search, ChevronLeft, ChevronRight } from 'lucide-react'
 import { PHASE_CONFIG, PHASE_ORDER, STATUS_CONFIG, DIMENSION_CONFIG } from '../utils/constants.js'
 import { formatDate } from '../utils/api.js'
@@ -91,49 +91,28 @@ function Enroll({ r }) {
 }
 
 export default function TrialTable({ rows, totalBeforeFilter, sort, dir, onSort, text, onText, onExport }) {
-  // Derive page reset cleanly when rows/sort/dir change (no setState-in-effect).
   const [pageState, setPageState] = useState({ rows, sort, dir, page: 0 })
-  const page = pageState.rows === rows && pageState.sort === sort && pageState.dir === dir ? pageState.page : 0
-  const setPage = next => setPageState({ rows, sort, dir, page: next })
-
-  // Debounced keyword input that stays synced with external filter clears/clicks.
-  const [prevText, setPrevText] = useState(text)
-  const [draft, setDraft] = useState(text)
-  const debounceRef = useRef(null)
-
-  if (text !== prevText) {
-    setPrevText(text)
-    setDraft(text)
+  if (pageState.rows !== rows || pageState.sort !== sort || pageState.dir !== dir) {
+    setPageState({ rows, sort, dir, page: 0 })
   }
-
-  useEffect(() => {
-    clearTimeout(debounceRef.current)
-    return () => clearTimeout(debounceRef.current)
-  }, [text])
-
-  function handleDraftChange(next) {
-    setDraft(next)
-    clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(() => {
-      if (next !== text) onText(next)
-    }, 250)
-  }
+  const setPage = page => setPageState({ rows, sort, dir, page })
 
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
-  const cur = Math.min(page, pages - 1)
+  const cur = Math.min(pageState.page, pages - 1)
   const slice = useMemo(() => rows.slice(cur * PAGE_SIZE, cur * PAGE_SIZE + PAGE_SIZE), [rows, cur])
   const sponsorColors = DIMENSION_CONFIG.sponsorClass.colors
   const sponsorLabels = DIMENSION_CONFIG.sponsorClass.labels
 
   return (
-    <section className="card overflow-hidden" aria-labelledby="trials-h">
+    <section className="card print-table overflow-hidden" aria-labelledby="trials-h">
       <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-3 justify-between border-b border-slate-100">
         <div>
           <h3 id="trials-h" className="card-title">Trials</h3>
           <p className="card-sub tabular-nums">
             {fmt(rows.length)}
-            {rows.length !== totalBeforeFilter && ` of ${fmt(totalBeforeFilter)}`} trials · click a column to sort · * estimated enrollment
+            {rows.length !== totalBeforeFilter && ` of ${fmt(totalBeforeFilter)}`} trials <span className="no-print">· * estimated enrollment</span>
           </p>
+          {rows.length > 0 && <p className="print-only text-xs">Rows {cur * PAGE_SIZE + 1}–{cur * PAGE_SIZE + slice.length} · * estimated enrollment</p>}
         </div>
         <div className="relative w-full sm:w-72 no-print">
           <label htmlFor="table-filter" className="sr-only">Filter trials by keyword</label>
@@ -141,8 +120,8 @@ export default function TrialTable({ rows, totalBeforeFilter, sort, dir, onSort,
           <input
             id="table-filter"
             type="search"
-            value={draft}
-            onChange={e => handleDraftChange(e.target.value)}
+            value={text}
+            onChange={e => onText(e.target.value)}
             placeholder="Filter by title, NCT, sponsor, condition…"
             className="pl-8 pr-3 py-2 w-full text-sm rounded-xl border border-slate-300 hover:border-slate-400 bg-white text-slate-900 placeholder:text-slate-500 transition-colors"
           />
@@ -157,7 +136,7 @@ export default function TrialTable({ rows, totalBeforeFilter, sort, dir, onSort,
       ) : (
         <>
           {/* Desktop & Print table */}
-          <div className="overflow-x-auto hidden md:block print:block">
+          <div className="overflow-x-auto hidden md:block print:block print:overflow-visible">
             <table className="w-full text-[13px]">
               <thead className="bg-slate-50/90 border-b border-slate-200/80 text-xs text-slate-600">
                 <tr>

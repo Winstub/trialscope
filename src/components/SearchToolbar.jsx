@@ -10,6 +10,7 @@ export default function SearchToolbar({
   loading,
   history,
   atMax,
+  restoring,
   hasResults,
   canExport,
   copied,
@@ -31,9 +32,9 @@ export default function SearchToolbar({
             loading={loading}
             history={history}
             onClearHistory={onClearHistory}
-            disabled={atMax}
+            disabled={atMax || restoring}
             placeholder={
-              atMax
+              restoring ? 'Restoring shared searches…' : atMax
                 ? `Max ${MAX_SEARCHES} searches — remove one to add more`
                 : hasResults
                   ? 'Add another search to compare…'
@@ -43,7 +44,7 @@ export default function SearchToolbar({
           {hasResults && (
             <div
               className="flex items-center gap-2 lg:ml-auto lg:pt-0.5 flex-wrap sm:flex-nowrap"
-              role="toolbar"
+              role="group"
               aria-label="Share and export"
             >
               <button
@@ -102,23 +103,22 @@ export default function SearchToolbar({
                   key={s.id}
                   className={`inline-flex items-stretch rounded-lg border text-xs font-semibold overflow-hidden transition-colors ${
                     on
-                      ? 'text-white shadow-sm'
+                      ? 'bg-slate-900 border-slate-900 text-white shadow-sm'
                       : 'bg-white text-slate-700 border-slate-300 hover:border-slate-400'
                   }`}
-                  style={on ? { backgroundColor: s.color, borderColor: s.color } : undefined}
                 >
                   <button
                     type="button"
                     onClick={() => onSelectTab(s.id)}
                     aria-pressed={on}
-                    className="flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-none focus-visible:ring-inset"
+                    className="flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-none focus-visible:ring-inset focus-visible:ring-offset-0"
                   >
                     <span
                       className="w-2 h-2 rounded-full flex-shrink-0"
                       style={{ backgroundColor: on ? 'rgba(255,255,255,0.85)' : s.color }}
                       aria-hidden="true"
                     />
-                    <span className="max-w-[160px] sm:max-w-[200px] truncate">{s.query}</span>
+                    <span className="max-w-[135px] sm:max-w-[200px] truncate">{s.query}</span>
                     {s.field !== 'intr' && (
                       <span className={`text-[10px] font-medium ${on ? 'text-white/85' : 'text-slate-500'}`}>
                         {SEARCH_FIELDS[s.field].label.toLowerCase()}
@@ -132,7 +132,7 @@ export default function SearchToolbar({
                     type="button"
                     onClick={() => onRemoveSearch(s.id)}
                     aria-label={`Remove search ${s.query}`}
-                    className={`px-1.5 rounded-none transition-colors focus-visible:ring-inset ${
+                    className={`px-1.5 rounded-none transition-colors focus-visible:ring-inset focus-visible:ring-offset-0 ${
                       on ? 'hover:bg-black/15 text-white/85 hover:text-white' : 'hover:bg-slate-100 text-slate-500 hover:text-slate-800'
                     }`}
                   >

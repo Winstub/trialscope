@@ -67,78 +67,80 @@ export default function ComparisonSummary({ searches }) {
   const extra = useMemo(() => searches.map(summarizeSearch), [searches])
 
   return (
-    <div className="card p-4 sm:p-5 overflow-x-auto">
+    <div className="card print-table p-4 sm:p-5">
       <h3 className="card-title mb-3.5">Summary comparison</h3>
-      <table className="w-full text-sm min-w-[480px]">
-        <thead>
-          <tr className="border-b border-slate-200/80">
-            <th scope="col" className="text-left text-xs text-slate-500 font-semibold pb-2.5 pr-4 w-44">
-              Metric
-            </th>
-            {searches.map(s => (
-              <th key={s.id} scope="col" className="text-right text-xs font-semibold text-slate-800 pb-2.5 px-3 min-w-[140px]">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} aria-hidden="true" />
-                  <span className="truncate max-w-[150px]" title={s.query}>{s.query}</span>
-                </span>
+      <div className="overflow-x-auto print:overflow-visible">
+        <table className="w-full text-sm min-w-[480px]">
+          <thead>
+            <tr className="border-b border-slate-200/80">
+              <th scope="col" className="text-left text-xs text-slate-500 font-semibold pb-2.5 pr-4 w-44">
+                Metric
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          <tr>
-            <th scope="row" className="py-2.5 pr-4 text-left text-xs text-slate-600 font-semibold">Total fetched</th>
-            {counts.map((c, i) => (
-              <td key={searches[i].id} className="py-2.5 px-3 text-right font-bold text-slate-900 tabular-nums">
-                <CountLink search={searches[i]} count={c.total} />
-              </td>
-            ))}
-          </tr>
-          {STATUS_GROUP_ORDER.map(key => {
-            const g = STATUS_GROUP_CONFIG[key]
-            return (
-              <tr key={key}>
-                <th scope="row" className="py-2.5 pr-4 text-left font-normal">
-                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ${g.bg} ${g.border} ${g.text} border`}>
-                    {g.label}
+              {searches.map(s => (
+                <th key={s.id} scope="col" className="text-right text-xs font-semibold text-slate-800 pb-2.5 px-3 min-w-[140px]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} aria-hidden="true" />
+                    <span className="truncate max-w-[150px]" title={s.query}>{s.query}</span>
                   </span>
                 </th>
-                {counts.map((c, i) => (
-                  <td key={searches[i].id} className="py-2.5 px-3 text-right tabular-nums">
-                    <CountLink search={searches[i]} group={key} count={c[key]} className="font-semibold text-slate-800" />
-                    <span className="ml-1.5 text-xs text-slate-500">{pct(c[key], c.total, 1)}</span>
-                  </td>
-                ))}
-              </tr>
-            )
-          })}
-          {[
-            ['Industry-sponsored', e => fmt(e.industry), e => pct(e.industry, e.n, 1)],
-            ['Late-stage (Ph 3/4)', e => fmt(e.late), e => pct(e.late, e.n, 1)],
-            ['Median enrollment', e => (e.med ? fmt(Math.round(e.med)) : '—'), () => ''],
-            ['Countries', e => fmt(e.countries), () => ''],
-          ].map(([label, main, sub]) => (
-            <tr key={label}>
-              <th scope="row" className="py-2.5 pr-4 text-left text-xs text-slate-600 font-medium">{label}</th>
-              {extra.map((e, i) => (
-                <td key={searches[i].id} className="py-2.5 px-3 text-right tabular-nums">
-                  <span className="font-semibold text-slate-800">{main(e)}</span>
-                  {sub(e) && <span className="ml-1.5 text-xs text-slate-500">{sub(e)}</span>}
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            <tr>
+              <th scope="row" className="py-2.5 pr-4 text-left text-xs text-slate-600 font-semibold">Total fetched</th>
+              {counts.map((c, i) => (
+                <td key={searches[i].id} className="py-2.5 px-3 text-right font-bold text-slate-900 tabular-nums">
+                  <CountLink search={searches[i]} count={c.total} />
                 </td>
               ))}
             </tr>
-          ))}
-          <tr>
-            <th scope="row" className="py-2.5 pr-4 text-left text-xs text-slate-600 font-medium">Top sponsor</th>
-            {extra.map((e, i) => (
-              <td key={searches[i].id} className="py-2.5 px-3 text-right text-xs text-slate-800" title={e.top?.[0]}>
-                <span className="block truncate max-w-[170px] ml-auto font-medium">{e.top ? e.top[0] : '—'}</span>
-                <span className="text-slate-500 tabular-nums">{e.top ? `${fmt(e.top[1])} trials` : ''}</span>
-              </td>
+            {STATUS_GROUP_ORDER.map(key => {
+              const g = STATUS_GROUP_CONFIG[key]
+              return (
+                <tr key={key}>
+                  <th scope="row" className="py-2.5 pr-4 text-left font-normal">
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ${g.bg} ${g.border} ${g.text} border`}>
+                      {g.label}
+                    </span>
+                  </th>
+                  {counts.map((c, i) => (
+                    <td key={searches[i].id} className="py-2.5 px-3 text-right tabular-nums">
+                      <CountLink search={searches[i]} group={key} count={c[key]} className="font-semibold text-slate-800" />
+                      <span className="ml-1.5 text-xs text-slate-500">{pct(c[key], c.total, 1)}</span>
+                    </td>
+                  ))}
+                </tr>
+              )
+            })}
+            {[
+              ['Industry-sponsored', e => fmt(e.industry), e => pct(e.industry, e.n, 1)],
+              ['Late-stage (Ph 3/4)', e => fmt(e.late), e => pct(e.late, e.n, 1)],
+              ['Median enrollment', e => (e.med ? fmt(Math.round(e.med)) : '—'), () => ''],
+              ['Countries', e => fmt(e.countries), () => ''],
+            ].map(([label, main, sub]) => (
+              <tr key={label}>
+                <th scope="row" className="py-2.5 pr-4 text-left text-xs text-slate-600 font-medium">{label}</th>
+                {extra.map((e, i) => (
+                  <td key={searches[i].id} className="py-2.5 px-3 text-right tabular-nums">
+                    <span className="font-semibold text-slate-800">{main(e)}</span>
+                    {sub(e) && <span className="ml-1.5 text-xs text-slate-500">{sub(e)}</span>}
+                  </td>
+                ))}
+              </tr>
             ))}
-          </tr>
-        </tbody>
-      </table>
+            <tr>
+              <th scope="row" className="py-2.5 pr-4 text-left text-xs text-slate-600 font-medium">Top sponsor</th>
+              {extra.map((e, i) => (
+                <td key={searches[i].id} className="py-2.5 px-3 text-right text-xs text-slate-800" title={e.top?.[0]}>
+                  <span className="block truncate max-w-[170px] ml-auto font-medium">{e.top ? e.top[0] : '—'}</span>
+                  <span className="text-slate-500 tabular-nums">{e.top ? `${fmt(e.top[1])} trials` : ''}</span>
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

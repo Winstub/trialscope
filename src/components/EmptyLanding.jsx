@@ -1,4 +1,3 @@
-import { Filter, Layers, Microscope, Share2 } from 'lucide-react'
 import { EXAMPLE_SEARCHES } from '../utils/constants.js'
 import { SEARCH_FIELDS } from '../utils/api.js'
 
@@ -17,41 +16,19 @@ export function ExampleChip({ example, onClick }) {
   )
 }
 
-const HIGHLIGHTS = [
-  {
-    icon: Filter,
-    title: 'Interactive cross-filtering',
-    text: 'Click any status, phase, sponsor, country, enrollment band, or start year to slice every chart and trial row.',
-  },
-  {
-    icon: Layers,
-    title: 'Side-by-side comparison',
-    text: 'Add up to 10 searches to compare recruitment mix, phases, routes, and launch timelines head-to-head.',
-  },
-  {
-    icon: Share2,
-    title: 'Shareable & exportable',
-    text: 'Every filter and sort state is encoded in the URL, with one-click CSV download and clean Print / PDF output.',
-  },
-]
-
 export default function EmptyLanding({ onSelectExample }) {
   return (
-    <section className="py-8 sm:py-12 space-y-8" aria-labelledby="landing-heading">
-      <div className="card p-6 sm:p-10 text-center max-w-3xl mx-auto">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 text-brand-800 text-xs font-semibold border border-brand-100">
-          <Microscope className="w-3.5 h-3.5" aria-hidden="true" />
-          Live ClinicalTrials.gov API v2
-        </div>
-        <h2 id="landing-heading" className="mt-4 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-          See the whole clinical trial landscape in seconds
+    <section className="py-4 sm:py-10" aria-labelledby="landing-heading">
+      <div className="card bg-gradient-to-br from-white to-brand-50/70 p-6 sm:p-10 max-w-3xl mx-auto">
+        <h2 id="landing-heading" className="text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">
+          Explore clinical trials
         </h2>
-        <p className="text-sm sm:text-[15px] text-slate-600 mt-3 max-w-xl mx-auto leading-relaxed">
-          Search an intervention, condition, or any term to inspect recruitment status, development phases,
-          sponsors, geography, enrollment, and start-year trends — then drill straight into the trials.
+        <p className="text-sm sm:text-[15px] text-slate-600 mt-3 max-w-xl leading-relaxed">
+          Search ClinicalTrials.gov by intervention, condition, or keyword. Filter results by phase,
+          recruitment status, and more, or add a second search to compare trial activity.
         </p>
 
-        <div className="mt-6 pt-6 border-t border-slate-100">
+        <div className="mt-6 pt-6 border-t border-brand-200/70">
           <p className="section-kicker mb-3">Try an example search</p>
           <div className="flex flex-wrap justify-center gap-2">
             {EXAMPLE_SEARCHES.map(ex => (
@@ -61,19 +38,6 @@ export default function EmptyLanding({ onSelectExample }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-4xl mx-auto">
-        {HIGHLIGHTS.map(({ icon: Icon, title, text }) => (
-          <div key={title} className="card p-5 flex items-start gap-3.5">
-            <span className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center flex-shrink-0" aria-hidden="true">
-              <Icon className="w-4 h-4" />
-            </span>
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-              <p className="text-xs text-slate-600 mt-1 leading-relaxed">{text}</p>
-            </div>
-          </div>
-        ))}
-      </div>
     </section>
   )
 }
