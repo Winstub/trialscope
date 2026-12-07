@@ -1,5 +1,6 @@
-// Cross-filtering, faceting and URL (de)serialisation for the single-search dashboard.
+// Cross-filtering, sorting, faceting and URL (de)serialisation for the single-search dashboard.
 import { SEARCH_FIELDS } from './api.js'
+import { PHASE_ORDER, STATUS_ORDER } from './constants.js'
 
 export const ENROLLMENT_BINS = [
   { key: '0', label: '1–10',        min: 1,    max: 10 },
@@ -28,6 +29,12 @@ export function enrollmentBin(n) {
   return ENROLLMENT_BINS.find(b => b.min !== null && n >= b.min && n <= b.max)?.key ?? 'na'
 }
 
+/** Toggle a single value inside an array filter without mutating it. */
+export function toggleIn(arr, key) {
+  return arr.includes(key) ? arr.filter(x => x !== key) : [...arr, key]
+}
+
+/** @type {import('./types.js').DashboardFilters} */
 export const EMPTY_FILTERS = { status: [], phase: [], cls: [], country: [], sponsor: [], enr: [], yearFrom: null, yearTo: null, text: '' }
 
 export function hasFilters(f) {
@@ -86,6 +93,37 @@ export function median(values) {
   if (!v.length) return null
   const m = v.length >> 1
   return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2
+}
+
+// ── Table sorting ────────────────────────────────────────────────────────────
+
+export const NUMERIC_SORTS = ['enrollment', 'start', 'end']
+
+const phaseRank = r => Math.max(...r.phases.map(p => PHASE_ORDER.indexOf(p)))
+
+const SORTERS = {
+  id:         r => r.id,
+  title:      r => r.title.toLowerCase(),
+  phase:      phaseRank,
+  status:     r => STATUS_ORDER.indexOf(r.status),
+  sponsor:    r => r.sponsor.toLowerCase(),
+  enrollment: r => r.enrollment,
+  start:      r => r.startTs,
+  end:        r => r.endTs,
+}
+
+export function sortRows(rows, sort, dir) {
+  const get = SORTERS[sort]
+  if (!get) return rows
+  const m = dir === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) => {
+    const x = get(a)
+    const y = get(b)
+    const xn = x === null || x === undefined || Number.isNaN(x)
+    const yn = y === null || y === undefined || Number.isNaN(y)
+    if (xn || yn) return xn === yn ? 0 : xn ? 1 : -1 // missing values always last
+    return x < y ? -m : x > y ? m : 0
+  })
 }
 
 // ── URL state ────────────────────────────────────────────────────────────────

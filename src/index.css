@@ -6,33 +6,49 @@
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body {
-    @apply bg-slate-50 text-slate-800 antialiased;
-    font-family: 'Inter', system-ui, sans-serif;
+    @apply bg-surface-canvas text-slate-800 antialiased overflow-x-clip;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
     font-feature-settings: 'cv11', 'ss01';
   }
-  :focus-visible { @apply outline-none ring-2 ring-blue-600 ring-offset-2 ring-offset-white rounded-md; }
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand-700 ring-offset-2 ring-offset-white rounded-md;
+  }
   input:focus-visible, select:focus-visible { @apply ring-offset-0; }
-  .on-dark :focus-visible { @apply ring-offset-slate-900; }
+  .on-dark :focus-visible { @apply ring-blue-400 ring-offset-slate-900; }
 }
 
 @layer components {
-  .card { @apply bg-white rounded-2xl shadow-sm border border-slate-200/80; }
-  .card-title { @apply text-sm font-semibold text-slate-900; }
-  .card-sub { @apply text-xs text-slate-500 mt-0.5; }
+  .card {
+    @apply bg-surface-card rounded-xl shadow-card border border-slate-200/90;
+  }
+  .card-interactive {
+    @apply transition-[border-color,box-shadow,background-color] duration-150 hover:border-slate-300 hover:shadow-card-hover;
+  }
+  .card-title {
+    @apply text-sm font-semibold tracking-[-0.01em] text-slate-900 leading-snug;
+  }
+  .card-sub {
+    @apply text-xs text-slate-500 mt-0.5 leading-relaxed;
+  }
+  .section-kicker {
+    @apply text-[11px] font-semibold uppercase tracking-wider text-slate-500;
+  }
   .btn-primary {
-    @apply bg-blue-700 hover:bg-blue-800 text-white font-semibold px-5 py-2.5 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply bg-brand-700 hover:bg-brand-800 active:bg-blue-900 text-white font-semibold px-4 sm:px-5 py-2.5 rounded-xl shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
   }
   .btn-secondary {
-    @apply bg-white hover:bg-slate-50 text-slate-700 font-medium px-3.5 py-2 rounded-xl border border-slate-300 transition-colors disabled:opacity-50;
+    @apply bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-medium px-3.5 py-2 rounded-xl border border-slate-300 hover:border-slate-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
   }
-  .tag { @apply inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold; }
   .skeleton {
-    @apply rounded-lg bg-slate-200/70 relative overflow-hidden;
+    @apply rounded-lg bg-slate-200/75 relative overflow-hidden;
   }
   .skeleton::after {
-    content: ''; position: absolute; inset: 0;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,.65), transparent);
-    transform: translateX(-100%); animation: shimmer 1.4s infinite;
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+    transform: translateX(-100%);
+    animation: shimmer 1.5s infinite;
   }
 }
 
@@ -46,11 +62,17 @@
 ::-webkit-scrollbar-thumb { @apply bg-slate-300 rounded-full; }
 ::-webkit-scrollbar-thumb:hover { @apply bg-slate-400; }
 
-@keyframes progress-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .7; } }
-.progress-pulse { animation: progress-pulse 1.5s ease-in-out infinite; }
+@keyframes progress-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.65; } }
+.progress-pulse { animation: progress-pulse 1.6s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .skeleton::after { display: none; }
 }
 
 /* ── Print / "Save as PDF" ───────────────────────────────────────────────── */
@@ -60,7 +82,7 @@
   body { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .no-print { display: none !important; }
   .print-only { display: block !important; }
-  .card { box-shadow: none !important; break-inside: avoid; page-break-inside: avoid; }
+  .card { box-shadow: none !important; border-color: #cbd5e1 !important; break-inside: avoid; page-break-inside: avoid; }
   main { max-width: none !important; padding: 0 !important; }
   .print-break { break-before: page; }
 }

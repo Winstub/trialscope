@@ -1,0 +1,266 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { fetchAllStudies, aggregateStudies, FetchAbortedError, SEARCH_FIELDS } from '../utils/api.js'
+import {
+  EMPTY_FILTERS,
+  NUMERIC_SORTS,
+  applyFilters,
+  buildUrlSearch,
+  readUrlState,
+  searchKey,
+  sortRows,
+} from '../utils/filters.js'
+import { SEARCH_COLORS } from '../utils/constants.js'
+
+export const MAX_SEARCHES = 10
+const MAX_HISTORY = 8
+const HISTORY_KEY = 'trialscope.history.v1'
+const INITIAL_PROGRESS = { loaded: 0, total: 0, page: 0, retry: null }
+
+function loadHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]')
+    return Array.isArray(raw)
+      ? raw.filter(h => h && typeof h.query === 'string' && SEARCH_FIELDS[h.field]).slice(0, MAX_HISTORY)
+      : []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Manages live searches, in-memory fetch caching, cancellation, search history,
+ * active tab / cross-filters / sorting, and bidirectional URL synchronization.
+ */
+export default function useTrialSearches() {
+  const [boot] = useState(() => readUrlState())
+  const [searches, setSearches]   = useState([])
+  const [activeTab, setActiveTab] = useState(null)
+  const [loading, setLoading]     = useState(() => boot.searches.length > 0)
+  const [pending, setPending]     = useState(() => boot.searches[0] ?? null)
+  const [progress, setProgress]   = useState(INITIAL_PROGRESS)
+  const [error, setError]         = useState(null)
+  const [notice, setNotice]       = useState(null)
+  const [history, setHistory]     = useState(loadHistory)
+  const [filters, setFilters]     = useState(() => boot.filters)
+  const [sort, setSort]           = useState(() => boot.sort)
+  const [dir, setDir]             = useState(() => boot.dir)
+  const [ready, setReady]         = useState(() => boot.searches.length === 0)
+
+  const searchesRef = useRef([])
+  const abortRef    = useRef(null)
+  const tokenRef    = useRef(0)
+  const idRef       = useRef(1)
+  const cacheRef    = useRef(new Map())
+  const bootedRef   = useRef(false)
+
+  const runSearch = useCallback(async (search, { boot: isBoot = false } = {}) => {
+    const key = searchKey(search)
+    const existing = searchesRef.current.find(s => s.key === key)
+    if (existing) {
+      if (!isBoot) {
+        setActiveTab(existing.id)
+        setFilters(EMPTY_FILTERS)
+        setSort(null)
+        setError(null)
+        setNotice(null)
+      }
+      return existing
+    }
+    if (searchesRef.current.length >= MAX_SEARCHES) return null
+
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    const token = ++tokenRef.current
+
+    setPending(search)
+    setLoading(true)
+    setError(null)
+    setNotice(null)
+    setProgress(INITIAL_PROGRESS)
+
+    try {
+      let data = cacheRef.current.get(key)
+      if (!data) {
+        data = await fetchAllStudies(search.query, {
+          field: search.field,
+          signal: controller.signal,
+          onProgress: p => {
+            if (token === tokenRef.current) {
+              setProgress({ loaded: p.loaded, total: p.total, page: p.page, retry: p.retry ?? null })
+            }
+          },
+        })
+        cacheRef.current.set(key, data)
+      }
+      if (token !== tokenRef.current) return null
+
+      if (data.records.length === 0) {
+        setNotice(search)
+        return null
+      }
+
+      const id = idRef.current++
+      const entry = {
+        id,
+        key,
+        query: search.query,
+        field: search.field,
+        records: data.records,
+        stats: aggregateStudies(data.records),
+        totalCount: data.totalCount,
+        truncated: data.truncated,
+        incomplete: data.incomplete,
+        color: SEARCH_COLORS[(id - 1) % SEARCH_COLORS.length],
+      }
+      const next = [...searchesRef.current, entry]
+      searchesRef.current = next
+      setSearches(next)
+      if (!isBoot) {
+        setActiveTab(next.length >= 2 ? 'compare' : id)
+        setFilters(EMPTY_FILTERS)
+        setSort(null)
+      }
+      setHistory(prev => {
+        const merged = [{ query: search.query, field: search.field }, ...prev.filter(h => searchKey(h) !== key)].slice(0, MAX_HISTORY)
+        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(merged)) } catch { /* storage unavailable */ }
+        return merged
+      })
+      return entry
+    } catch (err) {
+      if (err instanceof FetchAbortedError || token !== tokenRef.current) return null
+      setError({ message: err.message ?? 'An unexpected error occurred.', search })
+      return null
+    } finally {
+      if (token === tokenRef.current) setLoading(false)
+    }
+  }, [])
+
+  // Restore a shared URL: run its searches in order, then restore the active tab.
+  useEffect(() => {
+    if (bootedRef.current || boot.searches.length === 0) return
+    bootedRef.current = true
+    ;(async () => {
+      for (const s of boot.searches) await runSearch(s, { boot: true })
+      const list = searchesRef.current
+      if (list.length >= 2 && (boot.tab === 'compare' || boot.tab === null)) {
+        setActiveTab('compare')
+      } else if (list.length) {
+        const idx = Number(boot.tab)
+        setActiveTab((Number.isInteger(idx) && list[idx] ? list[idx] : list[list.length - 1]).id)
+      }
+      setReady(true)
+    })()
+  }, [boot, runSearch])
+
+  // Keep the address bar and document title in sync so any view is shareable.
+  useEffect(() => {
+    if (!ready) return
+    const tab = activeTab === 'compare' ? 'compare' : searches.findIndex(s => s.id === activeTab)
+    const qs = buildUrlSearch({ searches, tab: tab === -1 ? null : tab, filters, sort, dir })
+    if (qs !== window.location.search) {
+      window.history.replaceState(null, '', `${window.location.pathname}${qs}${window.location.hash}`)
+    }
+    document.title = searches.length
+      ? `${searches.map(s => s.query).join(' vs ')} — TrialScope`
+      : 'TrialScope — ClinicalTrials.gov Analytics'
+  }, [ready, searches, activeTab, filters, sort, dir])
+
+  const cancelLoading = useCallback(() => {
+    abortRef.current?.abort()
+    tokenRef.current++
+    setLoading(false)
+    setReady(true)
+  }, [])
+
+  const selectTab = useCallback((tab) => {
+    setActiveTab(tab)
+    setFilters(EMPTY_FILTERS)
+    setSort(null)
+  }, [])
+
+  const removeSearch = useCallback((id) => {
+    const next = searchesRef.current.filter(s => s.id !== id)
+    searchesRef.current = next
+    setSearches(next)
+    if (next.length === 0) {
+      setActiveTab(null)
+      setFilters(EMPTY_FILTERS)
+    } else if (next.length === 1) {
+      selectTab(next[0].id)
+    } else {
+      setActiveTab(cur => {
+        if (cur !== id) return cur
+        setFilters(EMPTY_FILTERS)
+        setSort(null)
+        return 'compare'
+      })
+    }
+  }, [selectTab])
+
+  const clearAll = useCallback(() => {
+    abortRef.current?.abort()
+    tokenRef.current++
+    searchesRef.current = []
+    setSearches([])
+    setActiveTab(null)
+    setError(null)
+    setNotice(null)
+    setLoading(false)
+    setFilters(EMPTY_FILTERS)
+    setSort(null)
+  }, [])
+
+  const clearHistory = useCallback(() => {
+    setHistory([])
+    try { localStorage.removeItem(HISTORY_KEY) } catch { /* storage unavailable */ }
+  }, [])
+
+  const handleSearch = useCallback((query, field = 'intr') => runSearch({ query: query.trim(), field }), [runSearch])
+
+  const onSort = useCallback((key, reset = false) => {
+    if (!key) { setSort(null); return }
+    if (!reset && sort === key) {
+      setDir(d => (d === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSort(key)
+      setDir(NUMERIC_SORTS.includes(key) ? 'desc' : 'asc')
+    }
+  }, [sort])
+
+  const activeResult = searches.find(s => s.id === activeTab) ?? null
+  const showCompare  = activeTab === 'compare' && searches.length >= 2
+
+  const filtered = useMemo(() => (activeResult ? applyFilters(activeResult.records, filters) : []), [activeResult, filters])
+  const sorted   = useMemo(() => sortRows(filtered, sort, dir), [filtered, sort, dir])
+
+  return {
+    searches,
+    activeTab,
+    activeResult,
+    showCompare,
+    hasResults: searches.length > 0,
+    atMax: searches.length >= MAX_SEARCHES,
+    loading,
+    pending,
+    progress,
+    error,
+    dismissError: () => setError(null),
+    notice,
+    history,
+    filters,
+    setFilters,
+    filtered,
+    sorted,
+    sort,
+    dir,
+    runSearch,
+    handleSearch,
+    cancelLoading,
+    selectTab,
+    removeSearch,
+    clearAll,
+    clearHistory,
+    onSort,
+  }
+}
