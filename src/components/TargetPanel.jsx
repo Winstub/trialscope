@@ -1,17 +1,18 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronUp, Info, AlertTriangle, Database } from 'lucide-react'
-import { facet, EMPTY_FILTERS } from '../utils/filters.js'
+import { facet } from '../utils/filters.js'
+import { fmt } from '../utils/format.js'
 import { LABELS } from '../utils/target.js'
 import { LABEL_STYLE } from './TargetBadge.jsx'
 
 const SRC_TEXT = { ok: 'ok', failed: 'unreachable', 'no-match': 'no match', skipped: 'not needed' }
 
 /** Resolved-target summary + per-label counts that double as the Targets / Measures only / Unclear filter. */
-export default function TargetPanel({ entry, filtered, filters, onToggleLabel }) {
-  const { profile } = entry
+export default function TargetPanel({ entry, filters, onToggleLabel }) {
+  const { profile, records } = entry
   const [open, setOpen] = useState(false)
-  const counts = useMemo(() => facet(filtered, EMPTY_FILTERS, [], r => r.target?.label), [filtered])
-  const total = filtered.length
+  const counts = useMemo(() => facet(records, filters, ['label'], r => r.target?.label), [records, filters])
+  const total = LABELS.reduce((sum, label) => sum + (counts.get(label) ?? 0), 0)
   if (!profile) return null
   const src = profile.sources
 
@@ -25,7 +26,7 @@ export default function TargetPanel({ entry, filtered, filters, onToggleLabel })
           <p className="card-sub">
             Resolved to {profile.aliases.length} name{profile.aliases.length === 1 ? '' : 's'} and {profile.drugs.length} drug / agent name{profile.drugs.length === 1 ? '' : 's'}
             {profile.symbol && <> · gene <b className="font-semibold text-slate-700">{profile.symbol}</b></>}
-            {profile.ensemblId && <> (<a className="text-blue-700 hover:underline" target="_blank" rel="noopener noreferrer" href={`https://platform.opentargets.org/target/${profile.ensemblId}`}>Open Targets</a>)</>}
+            {profile.ensemblId && <> (<a className="text-brand-700 hover:text-brand-800 hover:underline" target="_blank" rel="noopener noreferrer" href={`https://platform.opentargets.org/target/${profile.ensemblId}`}>Open Targets</a>)</>}
           </p>
         </div>
         <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
@@ -45,15 +46,15 @@ export default function TargetPanel({ entry, filtered, filters, onToggleLabel })
         {LABELS.map(l => {
           const st = LABEL_STYLE[l]
           const n = counts.get(l) ?? 0
-          const on = filters.label.includes(l)
+          const on = (filters.label ?? []).includes(l)
           return (
             <button key={l} type="button" onClick={() => onToggleLabel(l)} aria-pressed={on}
-              className={`text-left rounded-xl border p-3 transition hover:shadow ${st.cls} ${on ? 'ring-2 ring-blue-600' : ''}`}>
+              className={`text-left rounded-xl border p-3 transition hover:shadow ${st.cls} ${on ? 'ring-2 ring-brand-700' : ''}`}>
               <span className="flex items-center justify-between text-xs font-semibold">
                 <span className="inline-flex items-center gap-1.5"><st.Icon className="w-3.5 h-3.5" aria-hidden="true" />{l}</span>
                 <span className="tabular-nums opacity-80">{total ? Math.round((n / total) * 100) : 0}%</span>
               </span>
-              <span className="block mt-1 text-2xl font-bold tabular-nums text-slate-900">{n.toLocaleString()}</span>
+              <span className="block mt-1 text-2xl font-bold tabular-nums text-slate-900">{fmt(n)}</span>
               <span className="block text-[11px] leading-snug text-slate-600">{st.blurb}</span>
             </button>
           )

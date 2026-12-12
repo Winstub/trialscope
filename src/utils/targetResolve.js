@@ -40,7 +40,7 @@ const goodDrugName = (n, aliasKeys) => {
   const k = normKey(n)
   return k.length >= 4 && !STOP_DRUG.has(n.toLowerCase()) && !aliasKeys.has(k)
 }
-const goodAlias = a => a && !/^[\d.\-]+$/.test(a) && a.length <= 40 && (a.length >= 4 || /\d/.test(a)) && !/^[a-z]+$/.test(a)   // drop 3-letter gene aliases like NEU/NGL and plain lowercase words
+const goodAlias = a => a && !/^[\d.-]+$/.test(a) && a.length <= 40 && (a.length >= 4 || /\d/.test(a)) && !/^[a-z]+$/.test(a)   // drop 3-letter gene aliases like NEU/NGL and plain lowercase words
 
 // ── Open Targets ─────────────────────────────────────────────────────────────
 
@@ -172,7 +172,7 @@ export async function resolveTarget(query, { signal, offline = false } = {}) {
 
 // ── ClinicalTrials.gov query construction ────────────────────────────────────
 
-const quote = s => (/[\s\-\/.]/.test(s) ? `"${s}"` : s)
+const quote = s => (/[\s/.-]/.test(s) ? `"${s}"` : s)
 const queryable = s => s && !/[()]/.test(s) && s.length >= 3
 
 /** Strings for query.term (aliases) and chunks for query.intr (drug names). */

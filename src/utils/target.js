@@ -21,7 +21,7 @@ const THERAPEUTIC = new Set(['DRUG', 'BIOLOGICAL', 'GENETIC', 'COMBINATION_PRODU
 
 // ─── regex builders ──────────────────────────────────────────────────────────
 
-const esc = s => s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&')
+const esc = s => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
 
 /** "PD-1" → PD[-\s]{0,2}1 so PD-1 / PD 1 / PD1 / PD‑1 all match; boundaries stop PD-L1, CD190, VEGFR, HER2neu… */
 export function termSource(term) {
@@ -201,7 +201,7 @@ export function classifyTrial(text, profile) {
   scan('summary', text.summary, { background: supportive })
   // A summary sentence that names one of the trial's own interventions next to the target ("SCT510A is an anti-VEGF antibody …") is about
   // the study drug, not background: promote it to arm/title-level evidence.
-  const ivNames = [...new Set(ivs.flatMap(i => i.name.toLowerCase().split(/[^a-z0-9\-]+/)).filter(t => t.length >= 4 && !GENERIC_IV.has(t)))]
+  const ivNames = [...new Set(ivs.flatMap(i => i.name.toLowerCase().split(/[^a-z0-9-]+/)).filter(t => t.length >= 4 && !GENERIC_IV.has(t)))]
   for (const e of ev) {
     if (e.where === 'summary' && e.role === 'target' && ivNames.some(t => e.sentence.toLowerCase().includes(t))) e.where = 'summary (names an intervention)'
   }
@@ -236,5 +236,11 @@ export function classifyTrial(text, profile) {
   else if (uniq.length) { label = 'Unclear'; reason = 'Only a bare mention of the target.' }
   else { label = 'Unclear'; reason = 'The target is not found in the title, interventions, arms, summary, eligibility or outcomes (retrieved by ClinicalTrials.gov synonym search).' }
 
-  return { label, reason, evidence: uniq.slice(0, 6).map(({ sentence, ...e }) => e) }
+  return {
+    label,
+    reason,
+    evidence: uniq.slice(0, 6).map(({ where, kind, role, matched, snippet: textSnippet, note }) => ({
+      where, kind, role, matched, snippet: textSnippet, note,
+    })),
+  }
 }
