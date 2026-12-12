@@ -214,6 +214,9 @@ export const EXAMPLE_SEARCHES = [
   { query: 'AAV gene therapy', field: 'intr' },
   { query: 'iPSC', field: 'term' },
   { query: 'NK cell', field: 'intr' },
+  { query: 'PD-1', field: 'target' },
+  { query: 'VEGF', field: 'target' },
+  { query: 'CD19', field: 'target' },
 ]
 
 /** Shared row comparator for dimension charts (unknowns last, then config order, then total desc). */

@@ -63,6 +63,27 @@ describe('toCsv', () => {
     expect(lines[1].startsWith('CAR-T,NCT00000002,')).toBe(true)
     expect(lines[2].startsWith('NK cell,NCT00000001,')).toBe(true)
   })
+
+  it('appends Target label and Target evidence columns when rows include target classifications', () => {
+    const targetRows = [
+      {
+        ...sampleRows[0],
+        target: {
+          label: 'Targets',
+          evidence: [
+            { where: 'intervention “Pembrolizumab” (name)', matched: 'Pembrolizumab', note: 'known drug acting on target', role: 'target' },
+            { where: 'summary', matched: 'PD-1', note: 'bare mention', role: 'weak' },
+          ],
+        },
+      },
+      { ...sampleRows[1], target: { label: 'Unclear', evidence: [] } },
+    ]
+    const lines = toCsv(targetRows, false).split('\r\n')
+    expect(lines[0].endsWith(',Routes,Target label,Target evidence')).toBe(true)
+    expect(lines[1]).toContain(',Targets,intervention “Pembrolizumab” (name): Pembrolizumab (known drug acting on target)')
+    expect(lines[1]).not.toContain('bare mention')
+    expect(lines[2].endsWith(',Unclear,')).toBe(true)
+  })
 })
 
 describe('sortRows', () => {
@@ -73,5 +94,16 @@ describe('sortRows', () => {
     expect(sortRows(sampleRows, 'phase', 'desc').map(r => r.id)).toEqual(['NCT00000001', 'NCT00000002'])
     expect(sortRows(sampleRows, null, 'asc')).toBe(sampleRows)
     expect(sortRows(sampleRows, 'constructor', 'asc')).toBe(sampleRows)
+  })
+
+  it('sorts target label column in canonical order with missing labels last', () => {
+    const rows = [
+      { ...sampleRows[0], id: 'NCT3', target: { label: 'Unclear' } },
+      { ...sampleRows[1], id: 'NCT4' },
+      { ...sampleRows[0], id: 'NCT1', target: { label: 'Targets' } },
+      { ...sampleRows[1], id: 'NCT2', target: { label: 'Measures only' } },
+    ]
+    expect(sortRows(rows, 'label', 'asc').map(r => r.id)).toEqual(['NCT1', 'NCT2', 'NCT3', 'NCT4'])
+    expect(sortRows(rows, 'label', 'desc').map(r => r.id)).toEqual(['NCT3', 'NCT2', 'NCT1', 'NCT4'])
   })
 })

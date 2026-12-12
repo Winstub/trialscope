@@ -64,4 +64,16 @@ describe('ctgovUrl and ctgovTitle', () => {
     expect(ctgovTitle(1200, { exact: true, unmapped: [] })).toBe('View 1,200 studies on ClinicalTrials.gov')
     expect(ctgovTitle(16, { exact: false, unmapped: ['sponsor type'] })).toContain('sponsor type')
   })
+
+  it('uses resolved siteQuery term and marks label filter unmapped for target searches', () => {
+    const res = ctgovUrl({
+      query: 'PD-1',
+      field: 'target',
+      siteQuery: '("PD-1" OR pembrolizumab)',
+      filters: { ...EMPTY_FILTERS, label: ['Targets'] },
+    })
+    expect(res.url).toBe('https://clinicaltrials.gov/search?term=(%22PD-1%22%20OR%20pembrolizumab)')
+    expect(res.exact).toBe(false)
+    expect(res.unmapped).toContain('target label filter')
+  })
 })

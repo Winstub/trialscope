@@ -7,7 +7,12 @@ const BASE_HEADERS = [
 
 /** Serialize trial records into an RFC-4180 CSV string with CRLF line endings. */
 export function toCsv(rows, withSearch = false) {
-  const head = withSearch ? ['Search', ...BASE_HEADERS] : BASE_HEADERS
+  const withTarget = rows.some(r => r.target)
+  const head = [
+    ...(withSearch ? ['Search'] : []),
+    ...BASE_HEADERS,
+    ...(withTarget ? ['Target label', 'Target evidence'] : []),
+  ]
   const lines = [head.map(csvCell).join(',')]
   for (const r of rows) {
     lines.push([
@@ -15,6 +20,16 @@ export function toCsv(rows, withSearch = false) {
       r.id, `https://clinicaltrials.gov/study/${r.id}`, r.title, r.status, r.phases.join('|'),
       r.sponsor, r.sponsorClass, r.conditions.join('; '), r.enrollment ?? '', r.enrollmentType ?? '',
       r.startDate ?? '', r.endDate ?? '', r.countries.join('; '), r.interventionTypes.join('; '), r.routes.join('; '),
+      ...(withTarget
+        ? [
+            r.target?.label ?? '',
+            (r.target?.evidence ?? [])
+              .filter(e => e.role !== 'weak')
+              .slice(0, 3)
+              .map(e => `${e.where}: ${e.matched} (${e.note})`)
+              .join(' | '),
+          ]
+        : []),
     ].map(csvCell).join(','))
   }
   return lines.join('\r\n')

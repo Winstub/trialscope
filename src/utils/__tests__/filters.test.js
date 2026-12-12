@@ -213,6 +213,7 @@ describe('URL state serialization and search tokens', () => {
         country: ['United States'],
         sponsor: ['Novartis'],
         enr: ['3'],
+        label: [],
         yearFrom: 2018,
         yearTo: 2024,
         text: 'pediatric',
@@ -232,6 +233,7 @@ describe('URL state serialization and search tokens', () => {
         country: ['United States'],
         sponsor: ['Novartis'],
         enr: ['3'],
+        label: [],
         yearFrom: 2018,
         yearTo: 2024,
         text: 'pediatric',
@@ -260,5 +262,26 @@ describe('URL state serialization and search tokens', () => {
     expect(parsed.filters.yearFrom).toBeNull()
     expect(parsed.filters.yearTo).toBe(2025)
     expect(parsed.dir).toBe('desc')
+  })
+
+  it('round-trips target scope tokens and lbl= target label filters', () => {
+    expect(parseSearchToken('target:PD-1')).toEqual({ field: 'target', query: 'PD-1' })
+    expect(searchToken({ field: 'target', query: 'PD-1' })).toBe('target:PD-1')
+    expect(searchToken({ field: 'intr', query: 'target:literal' })).toBe('intr:target:literal')
+
+    const qs = buildUrlSearch({
+      searches: [{ field: 'target', query: 'PD-1' }],
+      tab: 0,
+      filters: { ...EMPTY_FILTERS, label: ['Targets', 'Measures only'] },
+      sort: 'label',
+      dir: 'asc',
+    })
+    expect(qs).toBe('?q=target%3APD-1&t=0&lbl=Targets&lbl=Measures+only&sort=label&dir=asc')
+    const parsed = readUrlState(`${qs}&lbl=Targets&lbl=Bogus`)
+    expect(parsed.searches).toEqual([{ field: 'target', query: 'PD-1' }])
+    expect(parsed.filters.label).toEqual(['Targets', 'Measures only'])
+    expect(hasFilters(parsed.filters)).toBeTruthy()
+    expect(passes({ ...makeRecord(), target: { label: 'Targets' } }, parsed.filters)).toBe(true)
+    expect(passes({ ...makeRecord(), target: { label: 'Unclear' } }, parsed.filters)).toBe(false)
   })
 })

@@ -1,6 +1,7 @@
 // Cross-filtering, sorting, faceting and URL (de)serialisation for the single-search dashboard.
 import { SEARCH_FIELDS } from './api.js'
 import { PHASE_ORDER, STATUS_ORDER } from './constants.js'
+import { LABELS } from './target.js'
 
 export const ENROLLMENT_BINS = [
   { key: '0', label: '1–10',        min: 1,    max: 10 },
@@ -35,11 +36,11 @@ export function toggleIn(arr, key) {
 }
 
 /** @type {import('./types.js').DashboardFilters} */
-export const EMPTY_FILTERS = { status: [], phase: [], cls: [], country: [], sponsor: [], enr: [], yearFrom: null, yearTo: null, text: '' }
+export const EMPTY_FILTERS = { status: [], phase: [], cls: [], country: [], sponsor: [], enr: [], label: [], yearFrom: null, yearTo: null, text: '' }
 
 export function hasFilters(f) {
   return f.status.length || f.phase.length || f.cls.length || f.country.length || f.sponsor.length ||
-    f.enr.length || f.yearFrom !== null || f.yearTo !== null || f.text.trim() !== ''
+    f.enr.length || f.label?.length || f.yearFrom !== null || f.yearTo !== null || f.text.trim() !== ''
 }
 
 export function matchesText(r, text) {
@@ -57,6 +58,7 @@ export function passes(r, f, skip = []) {
   if (!skip.includes('country') && f.country.length && !r.countries.some(c => f.country.includes(c))) return false
   if (!skip.includes('sponsor') && f.sponsor.length && !f.sponsor.includes(r.sponsor)) return false
   if (!skip.includes('enr')     && f.enr.length     && !f.enr.includes(enrollmentBin(r.enrollment))) return false
+  if (!skip.includes('label')   && f.label?.length   && !f.label.includes(r.target?.label)) return false
   if (!skip.includes('year') && (f.yearFrom !== null || f.yearTo !== null)) {
     if (r.startYear === null) return false
     if (f.yearFrom !== null && r.startYear < f.yearFrom) return false
@@ -102,6 +104,7 @@ export const NUMERIC_SORTS = ['enrollment', 'start', 'end']
 const phaseRank = r => Math.max(...r.phases.map(p => PHASE_ORDER.indexOf(p)))
 
 const SORTERS = {
+  label:      r => { const i = LABELS.indexOf(r.target?.label); return i === -1 ? null : i },
   id:         r => r.id,
   title:      r => r.title.toLowerCase(),
   phase:      phaseRank,
@@ -128,15 +131,15 @@ export function sortRows(rows, sort, dir) {
 
 // ── URL state ────────────────────────────────────────────────────────────────
 
-/** "CAR-T" → {field:'intr'}; "cond:glioma" → {field:'cond'}; "term:x" → {field:'term'} */
+/** "CAR-T" → {field:'intr'}; "cond:glioma" → {field:'cond'}; "term:x" → {field:'term'}; "target:PD-1" → {field:'target'} */
 export function parseSearchToken(token) {
-  const m = /^(intr|cond|term):([\s\S]*)$/.exec(token)
+  const m = /^(intr|cond|term|target):([\s\S]*)$/.exec(token)
   if (m && m[2].trim()) return { field: m[1], query: m[2].trim() }
   return { field: 'intr', query: token.trim() }
 }
 
 export function searchToken({ field, query }) {
-  return field === 'intr' && !/^(intr|cond|term):/.test(query) ? query : `${field}:${query}`
+  return field === 'intr' && !/^(intr|cond|term|target):/.test(query) ? query : `${field}:${query}`
 }
 
 export function searchKey({ field, query }) {
@@ -154,6 +157,7 @@ export function readUrlState(search = window.location.search) {
     filters: {
       status: values('status'), phase: values('phase'), cls: values('cls'),
       country: values('country'), sponsor: values('sponsor'), enr: values('enr'),
+      label: values('lbl').filter(l => LABELS.includes(l)),
       yearFrom: num('from'), yearTo: num('to'), text: p.get('tq') ?? '',
     },
     sort: p.get('sort'),
@@ -172,6 +176,7 @@ export function buildUrlSearch({ searches, tab, filters, sort, dir }) {
     filters.country.forEach(v => p.append('country', v))
     filters.sponsor.forEach(v => p.append('sponsor', v))
     filters.enr.forEach(v => p.append('enr', v))
+    ;(filters.label ?? []).forEach(v => p.append('lbl', v))
     if (filters.yearFrom !== null) p.set('from', String(filters.yearFrom))
     if (filters.yearTo !== null) p.set('to', String(filters.yearTo))
     if (filters.text.trim()) p.set('tq', filters.text.trim())

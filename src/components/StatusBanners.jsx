@@ -46,7 +46,7 @@ export function NoResultsCard({ notice, onRunSearch }) {
         No trials found for “{notice.query}”
       </p>
       <p className="text-sm text-slate-600 mt-1 max-w-md mx-auto leading-relaxed">
-        Check the spelling, try a broader term, or switch the search scope between Intervention, Condition, and Any term.
+        Check the spelling, try a broader term, or switch the search scope between Intervention, Condition, Any term, and Target.
       </p>
       {notice.field !== 'term' && (
         <div className="mt-4">

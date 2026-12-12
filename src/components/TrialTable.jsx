@@ -5,12 +5,14 @@ import { formatDate } from '../utils/api.js'
 import { isEnrollmentOutlier } from '../utils/filters.js'
 import { fmt } from '../utils/format.js'
 import { CHART_TOKENS } from '../utils/tokens.js'
+import TargetBadge from './TargetBadge.jsx'
 
 const PAGE_SIZE = 25
 
 const COLUMNS = [
   { key: 'id',         label: 'NCT ID' },
   { key: 'title',      label: 'Title' },
+  { key: 'label',      label: 'Target', targetOnly: true },
   { key: 'phase',      label: 'Phase' },
   { key: 'status',     label: 'Status' },
   { key: 'sponsor',    label: 'Sponsor' },
@@ -90,7 +92,8 @@ function Enroll({ r }) {
   )
 }
 
-export default function TrialTable({ rows, totalBeforeFilter, sort, dir, onSort, text, onText, onExport }) {
+export default function TrialTable({ rows, totalBeforeFilter, sort, dir, onSort, text, onText, onExport, showTarget = false }) {
+  const columns = COLUMNS.filter(c => showTarget || !c.targetOnly)
   const [pageState, setPageState] = useState({ rows, sort, dir, page: 0 })
   if (pageState.rows !== rows || pageState.sort !== sort || pageState.dir !== dir) {
     setPageState({ rows, sort, dir, page: 0 })
@@ -140,7 +143,7 @@ export default function TrialTable({ rows, totalBeforeFilter, sort, dir, onSort,
             <table className="w-full text-[13px]">
               <thead className="bg-slate-50/90 border-b border-slate-200/80 text-xs text-slate-600">
                 <tr>
-                  {COLUMNS.map(c => {
+                  {columns.map(c => {
                     const active = sort === c.key
                     return (
                       <th
@@ -188,6 +191,7 @@ export default function TrialTable({ rows, totalBeforeFilter, sort, dir, onSort,
                     <td className="px-3 py-2.5 min-w-[210px] max-w-xs text-slate-900 leading-snug">
                       <span className="line-clamp-2" title={r.title}>{r.title}</span>
                     </td>
+                    {showTarget && <td className="px-3 py-2.5"><TargetBadge target={r.target} /></td>}
                     <td className="px-3 py-2.5"><PhaseChips phases={r.phases} /></td>
                     <td className="px-3 py-2.5"><StatusBadge status={r.status} /></td>
                     <td className="px-3 py-2.5 min-w-[130px] max-w-[175px]">
@@ -225,7 +229,7 @@ export default function TrialTable({ rows, totalBeforeFilter, sort, dir, onSort,
                 className="rounded-lg border border-slate-300 bg-white py-1 px-2 text-xs text-slate-800"
               >
                 <option value="">Relevance</option>
-                {COLUMNS.filter(c => !c.nosort).map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
+                {columns.filter(c => !c.nosort).map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
               </select>
               <button
                 type="button"
@@ -249,7 +253,7 @@ export default function TrialTable({ rows, totalBeforeFilter, sort, dir, onSort,
                     {r.id}
                     <ExternalLink className="w-3 h-3" aria-hidden="true" />
                   </a>
-                  <StatusBadge status={r.status} />
+                  <span className="flex items-center gap-2">{showTarget && <TargetBadge target={r.target} />}<StatusBadge status={r.status} /></span>
                 </div>
                 <p className="text-sm font-medium text-slate-900 leading-snug break-words">{r.title}</p>
                 <div className="flex flex-wrap items-center gap-2">

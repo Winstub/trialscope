@@ -45,7 +45,7 @@ export function DashboardSkeleton() {
   )
 }
 
-export default function LoadingProgress({ loaded, total, query, page, retry, onCancel }) {
+export default function LoadingProgress({ loaded, total, query, page, retry, onCancel, phase }) {
   const pct = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 0
   return (
     <div className="card p-4 sm:p-5 no-print">
@@ -59,8 +59,10 @@ export default function LoadingProgress({ loaded, total, query, page, retry, onC
             {retry
               ? `Retrying ClinicalTrials.gov (attempt ${retry.attempt}) in ${Math.ceil(retry.waitMs / 1000)}s…`
               : total > 0
-                ? `${fmt(loaded)} of ${fmt(total)} studies loaded${page ? ` · page ${page}` : ''} (${pct}%)`
-                : 'Contacting ClinicalTrials.gov…'}
+                ? phase
+                  ? `${fmt(loaded)} unique studies loaded · ${phase}`
+                  : `${fmt(loaded)} of ${fmt(total)} studies loaded${page ? ` · page ${page}` : ''} (${pct}%)`
+                : phase ?? 'Contacting ClinicalTrials.gov…'}
           </p>
         </div>
         {onCancel && (

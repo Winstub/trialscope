@@ -1,7 +1,7 @@
 /**
  * Shared JSDoc data shapes for TrialScope.
  *
- * @typedef {'intr' | 'cond' | 'term'} SearchField
+ * @typedef {'intr' | 'cond' | 'term' | 'target'} SearchField
  * @typedef {'recruiting' | 'active' | 'no_longer'} StatusGroupKey
  * @typedef {'all' | StatusGroupKey} GroupFilterKey
  *
@@ -33,6 +33,7 @@
  * @property {string} sex
  * @property {string} masking
  * @property {string} allocation
+ * @property {{ label: string, reason: string, evidence: Array<object> } | undefined} [target]
  *
  * @typedef {object} GroupCounts
  * @property {number} recruiting
@@ -56,6 +57,8 @@
  * @property {number} totalCount
  * @property {boolean} truncated
  * @property {string | null} incomplete
+ * @property {object | null} [profile]
+ * @property {string | null} [siteQuery]
  * @property {string} color
  *
  * @typedef {object} DashboardFilters
@@ -65,6 +68,7 @@
  * @property {string[]} country
  * @property {string[]} sponsor
  * @property {string[]} enr
+ * @property {string[]} label
  * @property {number | null} yearFrom
  * @property {number | null} yearTo
  * @property {string} text
@@ -74,6 +78,7 @@
  * @property {number} total
  * @property {number} page
  * @property {{ attempt: number, waitMs: number } | null} retry
+ * @property {string | null} [phase]
  */
 
 export {}

@@ -73,7 +73,7 @@ function Kpi({ icon: Icon, label, value, sub, tone = 'slate', onClick, active, t
   )
 }
 
-export default function KpiStrip({ records, unfilteredTotal, filters, onFilter, query, field }) {
+export default function KpiStrip({ records, unfilteredTotal, filters, onFilter, query, field, siteQuery }) {
   const k = useMemo(() => {
     const n = records.length
     let open = 0, late = 0, industry = 0, enrollSum = 0, outliers = 0
@@ -101,7 +101,7 @@ export default function KpiStrip({ records, unfilteredTotal, filters, onFilter, 
   const lateActive = filters.phase.length === 2 && filters.phase.includes('PHASE3') && filters.phase.includes('PHASE4')
 
   const openStatuses = filters.status.length ? OPEN_STATUSES.filter(s => filters.status.includes(s)) : OPEN_STATUSES
-  const base = { query, field }
+  const base = { query, field, siteQuery }
   const linkAll  = ctgovUrl({ ...base, filters })
   const linkOpen = ctgovUrl({ ...base, filters: { ...filters, status: [] }, statuses: openStatuses })
   const linkLate = ctgovUrl({ ...base, filters: { ...filters, phase: ['PHASE3', 'PHASE4'] }, statuses: filters.status })
