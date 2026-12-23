@@ -6,6 +6,7 @@ import StatusDonutChart from './StatusDonutChart.jsx'
 import TimelineChart from './TimelineChart.jsx'
 import PhaseStatusMatrix from './PhaseStatusMatrix.jsx'
 import TrialTable from './TrialTable.jsx'
+import TargetPanel from './TargetPanel.jsx'
 import GroupedDimensionChart from './GroupedDimensionChart.jsx'
 import { aggregateStudies } from '../utils/api.js'
 import {
@@ -45,6 +46,9 @@ function buildFilterChips(filters, set) {
   filters.sponsor.forEach(v =>
     chips.push({ k: `o:${v}`, label: v, remove: () => set({ sponsor: filters.sponsor.filter(x => x !== v) }) }),
   )
+  ;(filters.label ?? []).forEach(v =>
+    chips.push({ k: `l:${v}`, label: `Target: ${v}`, remove: () => set({ label: (filters.label ?? []).filter(x => x !== v) }) }),
+  )
   filters.enr.forEach(v =>
     chips.push({
       k: `e:${v}`,
@@ -65,7 +69,7 @@ function buildFilterChips(filters, set) {
 export default function Dashboard({ entry, filters, setFilters, filtered, sorted, sort, dir, onSort, onExport }) {
   const { records } = entry
   const set = patch => setFilters(f => ({ ...f, ...patch }))
-  const toggle = dim => key => setFilters(f => ({ ...f, [dim]: toggleIn(f[dim], key) }))
+  const toggle = dim => key => setFilters(f => ({ ...f, [dim]: toggleIn(f[dim] ?? [], key) }))
 
   const statusCounts  = useMemo(() => facet(filtered, EMPTY_FILTERS, [], r => r.status), [filtered])
   const phaseCounts   = useMemo(() => facet(filtered, EMPTY_FILTERS, [], r => r.phases), [filtered])
@@ -159,9 +163,14 @@ export default function Dashboard({ entry, filters, setFilters, filtered, sorted
         </p>
       )}
 
+      {entry.field === 'target' && (
+        <TargetPanel entry={entry} filters={filters} onToggleLabel={toggle('label')} />
+      )}
+
       <KpiStrip
         query={entry.query}
         field={entry.field}
+        siteQuery={entry.siteQuery}
         records={filtered}
         unfilteredTotal={records.length}
         filters={filters}
@@ -260,6 +269,7 @@ export default function Dashboard({ entry, filters, setFilters, filtered, sorted
         text={filters.text}
         onText={t => set({ text: t })}
         onExport={onExport}
+        showTarget={entry.field === 'target'}
       />
 
       <section className="no-print space-y-2.5" aria-labelledby="more-dims-heading">

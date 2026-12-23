@@ -87,6 +87,7 @@ export default function App() {
             total={progress.total}
             page={progress.page}
             retry={progress.retry}
+            phase={progress.phase}
             query={pending?.query ?? ''}
             onCancel={state.cancelLoading}
           />

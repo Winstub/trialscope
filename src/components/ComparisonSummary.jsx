@@ -10,6 +10,7 @@ function CountLink({ search, group, count, className = '' }) {
   const link = ctgovUrl({
     query: search.query,
     field: search.field,
+    siteQuery: search.siteQuery,
     statuses: group ? STATUS_GROUP_CONFIG[group].statuses : [],
   })
   const t = ctgovTitle(count, link)

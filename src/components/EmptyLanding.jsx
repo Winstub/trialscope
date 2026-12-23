@@ -10,7 +10,9 @@ export function ExampleChip({ example, onClick }) {
     >
       <span>{example.query}</span>
       {example.field !== 'intr' && (
-        <span className="text-[11px] font-medium text-slate-500">· {SEARCH_FIELDS[example.field].label.toLowerCase()}</span>
+        <span className={`text-[11px] ${example.field === 'target' ? 'font-semibold text-emerald-700' : 'font-medium text-slate-500'}`}>
+          · {SEARCH_FIELDS[example.field].label.toLowerCase()}
+        </span>
       )}
     </button>
   )
@@ -24,7 +26,8 @@ export default function EmptyLanding({ onSelectExample }) {
           Explore clinical trials
         </h2>
         <p className="text-sm sm:text-[15px] text-slate-600 mt-3 max-w-xl leading-relaxed">
-          Search ClinicalTrials.gov by intervention, condition, or keyword. Filter results by phase,
+          Search ClinicalTrials.gov by intervention, condition, keyword, or molecular target (PD-1, VEGF, HER2…) to
+          separate trials that act on a target from those that only measure it. Filter results by phase,
           recruitment status, and more, or add a second search to compare trial activity.
         </p>
 

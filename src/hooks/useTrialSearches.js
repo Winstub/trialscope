@@ -10,11 +10,12 @@ import {
   sortRows,
 } from '../utils/filters.js'
 import { SEARCH_COLORS } from '../utils/constants.js'
+import { siteTerm } from '../utils/targetResolve.js'
 
 export const MAX_SEARCHES = 10
 const MAX_HISTORY = 8
 const HISTORY_KEY = 'trialscope.history.v1'
-const INITIAL_PROGRESS = { loaded: 0, total: 0, page: 0, retry: null }
+const INITIAL_PROGRESS = { loaded: 0, total: 0, page: 0, retry: null, phase: null }
 
 function loadHistory() {
   try {
@@ -93,7 +94,7 @@ export default function useTrialSearches() {
           signal: controller.signal,
           onProgress: p => {
             if (token === tokenRef.current) {
-              setProgress({ loaded: p.loaded, total: p.total, page: p.page, retry: p.retry ?? null })
+              setProgress({ loaded: p.loaded, total: p.total, page: p.page, retry: p.retry ?? null, phase: p.phase ?? null })
             }
           },
         })
@@ -118,6 +119,8 @@ export default function useTrialSearches() {
         totalCount: data.totalCount,
         truncated: data.truncated,
         incomplete: data.incomplete,
+        profile: data.profile ?? null,
+        siteQuery: data.profile ? siteTerm(data.profile) : null,
         color: SEARCH_COLORS[(id - 1) % SEARCH_COLORS.length],
       }
       if (existing && !searchesRef.current.some(s => s.id === id)) return null
