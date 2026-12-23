@@ -1,3 +1,5 @@
+import { OPEN_STATUSES } from './tokens.js'
+
 const BASE_URL = 'https://clinicaltrials.gov/api/v2/studies'
 const PAGE_SIZE = 1000
 const MAX_PAGES = 20 // 20k studies max per search
@@ -137,7 +139,10 @@ async function fetchPage(url, { signal, onRetry }) {
   }
 }
 
-/** Reduce a raw v2 study to the lean record the UI works with. */
+/**
+ * Reduce a raw v2 study to the lean record the UI works with.
+ * @returns {import('./types.js').TrialRecord}
+ */
 export function normalizeStudy(study) {
   const proto      = study?.protocolSection ?? {}
   const idMod      = proto.identificationModule ?? {}
@@ -228,10 +233,8 @@ export async function fetchAllStudies(query, { field = 'intr', onProgress, signa
 
 // ─── Aggregation ─────────────────────────────────────────────────────────────
 
-const RECRUITING = ['NOT_YET_RECRUITING', 'RECRUITING', 'ENROLLING_BY_INVITATION', 'AVAILABLE']
-
 export function statusGroup(status) {
-  return RECRUITING.includes(status) ? 'recruiting' : status === 'ACTIVE_NOT_RECRUITING' ? 'active' : 'no_longer'
+  return OPEN_STATUSES.includes(status) ? 'recruiting' : status === 'ACTIVE_NOT_RECRUITING' ? 'active' : 'no_longer'
 }
 
 const MAX_START_YEAR = new Date().getFullYear() + 15
@@ -284,14 +287,9 @@ export function aggregateStudies(records) {
     timelineByYear[key][group]++
   }
 
-  const flatCounts = dim =>
-    Object.fromEntries(Object.entries(dimByGroup[dim]).map(([k, v]) => [k, v.recruiting + v.active + v.no_longer]))
-
   return {
     total: records.length,
     statusCounts,
-    phaseCounts: flatCounts('phase'),
-    routeCounts: flatCounts('route'),
     phaseStatusMatrix,
     timelineByYear,
     dimByGroup,
