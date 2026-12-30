@@ -1,23 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Filter } from 'lucide-react'
 import Header from './components/Header.jsx'
 import SearchToolbar from './components/SearchToolbar.jsx'
+import ActiveFiltersBar from './components/ActiveFiltersBar.jsx'
 import LoadingProgress, { DashboardSkeleton } from './components/LoadingProgress.jsx'
 import Dashboard from './components/Dashboard.jsx'
+import GeographyView from './components/GeographyView.jsx'
+import TrialTable from './components/TrialTable.jsx'
+import TrialDetailDrawer from './components/TrialDetailDrawer.jsx'
 import ComparisonView from './components/ComparisonView.jsx'
 import EmptyLanding from './components/EmptyLanding.jsx'
 import { ErrorBanner, NoResultsCard, PartialResultsBanner } from './components/StatusBanners.jsx'
 import useTrialSearches from './hooks/useTrialSearches.js'
-import { formatDate, SEARCH_FIELDS } from './utils/api.js'
+import { formatTimestamp } from './utils/api.js'
 import { exportTrialsCsv } from './utils/export.js'
-import { fmt } from './utils/format.js'
 
 export default function App() {
   const state = useTrialSearches()
   const [copied, setCopied] = useState(false)
+  const [drawerState, setDrawerState] = useState({ searchId: null, trial: null })
   const copyTimerRef = useRef(null)
 
   useEffect(() => () => clearTimeout(copyTimerRef.current), [])
+
+  const selectedTrial =
+    drawerState.trial && drawerState.searchId === state.activeResult?.id
+      ? drawerState.trial
+      : null
+
+  const openTrialDrawer = useCallback(
+    trial => setDrawerState({ searchId: state.activeResult?.id ?? null, trial }),
+    [state.activeResult?.id],
+  )
+  const closeTrialDrawer = useCallback(() => setDrawerState({ searchId: null, trial: null }), [])
 
   const handleExport = useCallback(() => {
     exportTrialsCsv({
@@ -40,28 +54,50 @@ export default function App() {
     copyTimerRef.current = setTimeout(() => setCopied(false), 2000)
   }, [])
 
-  const { activeResult, showCompare, hasResults, loading, pending, progress, error, notice } = state
+  const {
+    activeResult,
+    activeView,
+    showCompare,
+    hasResults,
+    loading,
+    pending,
+    progress,
+    error,
+    notice,
+    latestRetrievedAt,
+  } = state
+
+  const showLanding = !hasResults && !loading && !error && !notice && activeView !== 'compare'
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-[#070e18] text-[#f3f7fc]">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:px-3 focus:py-2 focus:bg-white focus:rounded-lg focus:shadow"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-[#4be1d2] focus:text-[#052824] focus:font-semibold focus:rounded-[10px]"
       >
         Skip to main content
       </a>
 
-      <div className="no-print"><Header /></div>
+      <Header
+        activeView={activeView}
+        onSelectView={state.selectView}
+        filteredCount={state.filtered.length}
+        searchCount={state.searches.length}
+        bookmarkCount={state.bookmarks.length}
+        hasResults={hasResults}
+      />
 
       <SearchToolbar
         searches={state.searches}
         activeTab={state.activeTab}
+        activeResult={activeResult}
+        showCompare={showCompare}
         loading={loading}
         history={state.history}
         atMax={state.atMax}
-        restoring={!state.ready}
+        restoring={!state.ready && loading && !hasResults}
         hasResults={hasResults}
-        canExport={showCompare || Boolean(activeResult)}
+        canExport={(showCompare && state.searches.length >= 2) || Boolean(activeResult)}
         copied={copied}
         onSearch={state.handleSearch}
         onClearHistory={state.clearHistory}
@@ -73,14 +109,19 @@ export default function App() {
         onClearAll={state.clearAll}
       />
 
-      <main id="main" tabIndex={-1} className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="flex-1 max-w-[1490px] w-full mx-auto px-4 sm:px-6 py-6 space-y-5"
+      >
         {hasResults && (
-          <div className="print-only text-xs [overflow-wrap:anywhere] text-slate-600 pb-2 border-b border-slate-200">
-            TrialScope · {activeResult?.query ?? state.searches.map(s => s.query).join(' vs ')} · generated{' '}
-            {new Date().toLocaleDateString('en-US', { dateStyle: 'long' })} · data from ClinicalTrials.gov
+          <div className="print-only text-xs [overflow-wrap:anywhere] text-slate-700 pb-2 border-b border-slate-300">
+            TrialScope · {activeResult?.query ?? state.searches.map(s => s.query).join(' vs ')} · retrieved{' '}
+            {formatTimestamp(latestRetrievedAt)} · data from ClinicalTrials.gov
           </div>
         )}
 
+        {/* Compact non-blocking loading indicator while streaming remaining pages */}
         {loading && (
           <LoadingProgress
             loaded={progress.loaded}
@@ -90,91 +131,112 @@ export default function App() {
             phase={progress.phase}
             query={pending?.query ?? ''}
             onCancel={state.cancelLoading}
+            compact={hasResults}
           />
         )}
+
         {loading && !hasResults && <DashboardSkeleton />}
 
-        {error && state.ready && !loading && (
+        {error && !loading && (
           <ErrorBanner error={error} onRetry={state.runSearch} onDismiss={state.dismissError} />
         )}
 
-        {notice && state.ready && !loading && (
+        {notice && !loading && !hasResults && (
           <NoResultsCard notice={notice} onRunSearch={state.runSearch} />
         )}
 
-        {showCompare && (
-          <ComparisonView key={state.searches.map(s => s.id).join('-')} searches={state.searches} onRetry={state.runSearch} loading={loading} />
+        {/* Compare View */}
+        {activeView === 'compare' && (
+          <ComparisonView
+            key={state.searches.map(s => s.id).join('-')}
+            searches={state.searches}
+            onRetry={state.runSearch}
+            onRunSearch={state.runSearch}
+            loading={loading}
+          />
         )}
 
-        {activeResult && !showCompare && (
+        {/* Single-Search Views: Overview, Geography, Trials */}
+        {activeView !== 'compare' && activeResult && (
           <>
-            <div className="flex items-end justify-between flex-wrap gap-2">
-              <div className="min-w-0">
-                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2.5 flex-wrap">
-                  <span className="inline-flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                      style={{ backgroundColor: activeResult.color }}
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0 [overflow-wrap:anywhere]">{activeResult.query}</span>
-                  </span>
-                  <span className="text-slate-500 font-medium text-sm sm:text-base">
-                    · {SEARCH_FIELDS[activeResult.field].label.toLowerCase()} search
-                  </span>
-                </h2>
-                <p className="text-sm text-slate-600 mt-0.5 tabular-nums">
-                  {fmt(activeResult.records.length)} trials analysed
-                  {activeResult.totalCount > activeResult.records.length &&
-                    ` of ${fmt(activeResult.totalCount)} on ClinicalTrials.gov`}
-                </p>
-              </div>
-              <p className="text-xs text-slate-500 flex items-center gap-1.5 no-print">
-                <Filter className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-                Select a filter to update the dashboard and trial table
-              </p>
-            </div>
-
             {(activeResult.truncated || activeResult.incomplete) && (
-              <PartialResultsBanner entry={activeResult} onRetry={() => state.runSearch(activeResult, { refresh: true })} loading={loading} />
+              <PartialResultsBanner
+                entry={activeResult}
+                onRetry={() => state.runSearch(activeResult, { refresh: true })}
+                loading={loading}
+              />
             )}
 
-            <Dashboard
-              key={activeResult.id}
-              entry={activeResult}
-              filters={state.filters}
-              setFilters={state.setFilters}
-              filtered={state.filtered}
-              sorted={state.sorted}
-              sort={state.sort}
-              dir={state.dir}
-              onSort={state.onSort}
-              onExport={handleExport}
-            />
+            <ActiveFiltersBar filters={state.filters} setFilters={state.setFilters} />
+
+            {activeView === 'overview' && (
+              <Dashboard
+                key={activeResult.id}
+                entry={activeResult}
+                filters={state.filters}
+                setFilters={state.setFilters}
+                filtered={state.filtered}
+              />
+            )}
+
+            {activeView === 'geography' && (
+              <GeographyView
+                key={`geo-${activeResult.id}`}
+                entry={activeResult}
+                filters={state.filters}
+                setFilters={state.setFilters}
+                filtered={state.filtered}
+              />
+            )}
+
+            {activeView === 'trials' && (
+              <TrialTable
+                key={`tbl-${activeResult.id}`}
+                rows={state.sorted}
+                totalBeforeFilter={activeResult.records.length}
+                sort={state.sort}
+                dir={state.dir}
+                onSort={state.onSort}
+                text={state.filters.text}
+                onText={t => state.setFilters(f => ({ ...f, text: t }))}
+                onExport={handleExport}
+                bookmarks={state.bookmarks}
+                onToggleBookmark={state.toggleBookmark}
+                onSelectTrial={openTrialDrawer}
+                selectedTrialId={selectedTrial?.id ?? null}
+                showTarget={activeResult.field === 'target'}
+              />
+            )}
           </>
         )}
 
-        {!hasResults && !loading && !error && !notice && (
-          <EmptyLanding onSelectExample={state.runSearch} />
-        )}
+        {showLanding && <EmptyLanding onSelectExample={state.runSearch} />}
       </main>
 
-      <footer className="no-print border-t border-slate-200/90 bg-white mt-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row gap-1.5 sm:items-center sm:justify-between text-xs text-slate-500">
-          <span>
-            Data from{' '}
+      {/* Right-Side 492px Trial Detail Drawer */}
+      <TrialDetailDrawer
+        trial={selectedTrial}
+        isSaved={Boolean(selectedTrial && state.bookmarks.includes(selectedTrial.id))}
+        onToggleBookmark={state.toggleBookmark}
+        onClose={closeTrialDrawer}
+      />
+
+      <footer className="no-print border-t border-[#1d2a3a] bg-[#090f1a] mt-10">
+        <div className="max-w-[1490px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between text-xs text-[#93a4bb]">
+          <span className="tabular-nums">
+            Public data from{' '}
             <a
               href="https://clinicaltrials.gov"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-brand-700 hover:text-brand-800 hover:underline font-medium"
+              className="text-[#4be1d2] hover:underline font-medium"
             >
               ClinicalTrials.gov
             </a>{' '}
             API v2 (NLM/NIH)
-            {activeResult ? ` · retrieved ${formatDate(new Date().toISOString().slice(0, 10))}` : ''}
+            {latestRetrievedAt ? ` · data retrieved ${formatTimestamp(latestRetrievedAt)}` : ''}
           </span>
-          <span>For research purposes only. Not for clinical decision-making.</span>
+          <span>For research &amp; informational purposes only. Not for clinical decision-making.</span>
         </div>
       </footer>
     </div>
