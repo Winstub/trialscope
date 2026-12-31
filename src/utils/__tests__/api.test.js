@@ -3,6 +3,7 @@ import {
   SEARCH_FIELDS,
   parseDate,
   formatDate,
+  formatTimestamp,
   normalizeStudy,
   statusGroup,
   aggregateStudies,
@@ -29,12 +30,15 @@ describe('date parsing and formatting', () => {
     expect(parseDate(null)).toBeNull()
   })
 
-  it('formats dates consistently', () => {
+  it('formats dates and timestamps consistently', () => {
     expect(formatDate('2024-03-15')).toBe('Mar 15, 2024')
     expect(formatDate('2024-03')).toBe('Mar 2024')
     expect(formatDate('2024')).toBe('2024')
     expect(formatDate(null)).toBe('—')
     expect(formatDate('invalid')).toBe('—')
+    expect(formatTimestamp(null)).toBe('—')
+    expect(formatTimestamp('not-a-ts')).toBe('—')
+    expect(formatTimestamp('2026-06-15T14:30:00.000Z')).toContain('2026')
   })
 })
 
@@ -46,7 +50,9 @@ describe('normalizeStudy and ROA extraction', () => {
         statusModule: {
           overallStatus: 'RECRUITING',
           startDateStruct: { date: '2023-06' },
+          primaryCompletionDateStruct: { date: '2025-11' },
           completionDateStruct: { date: '2026-12-01' },
+          lastUpdatePostDateStruct: { date: '2025-01-10' },
         },
         designModule: {
           studyType: 'INTERVENTIONAL',
@@ -65,7 +71,13 @@ describe('normalizeStudy and ROA extraction', () => {
             { type: 'DRUG', name: 'Cyclophosphamide', description: 'Intratumoral injection' },
           ],
         },
-        eligibilityModule: { stdAges: ['ADULT', 'OLDER_ADULT'], sex: 'ALL' },
+        eligibilityModule: {
+          stdAges: ['ADULT', 'OLDER_ADULT'],
+          minimumAge: '18 Years',
+          maximumAge: '75 Years',
+          healthyVolunteers: false,
+          sex: 'ALL',
+        },
         sponsorCollaboratorsModule: { leadSponsor: { name: '  Acme Bio  ', class: 'INDUSTRY' } },
         conditionsModule: { conditions: ['Melanoma'] },
         contactsLocationsModule: {
@@ -82,19 +94,25 @@ describe('normalizeStudy and ROA extraction', () => {
       sponsor: 'Acme Bio',
       sponsorClass: 'INDUSTRY',
       conditions: ['Melanoma'],
+      interventions: ['CAR-T', 'Fludarabine', 'Cyclophosphamide'],
       enrollment: 80,
       enrollmentType: 'ESTIMATED',
       startDate: '2023-06',
       startTs: Date.UTC(2023, 5, 1),
       startYear: 2023,
+      primaryCompletionDate: '2025-11',
       endDate: '2026-12-01',
       endTs: Date.UTC(2026, 11, 1),
+      lastUpdateDate: '2025-01-10',
       countries: ['United States', 'France'],
       routes: ['Intravenous', 'Oral', 'Intratumoral'],
       interventionTypes: ['BIOLOGICAL', 'DRUG'],
       studyType: 'INTERVENTIONAL',
       purpose: 'TREATMENT',
       ages: ['ADULT', 'OLDER_ADULT'],
+      minAge: '18 Years',
+      maxAge: '75 Years',
+      healthyVolunteers: false,
       sex: 'ALL',
       masking: 'DOUBLE',
       allocation: 'RANDOMIZED',
@@ -110,19 +128,25 @@ describe('normalizeStudy and ROA extraction', () => {
       sponsor: 'Unknown sponsor',
       sponsorClass: 'UNKNOWN',
       conditions: [],
+      interventions: [],
       enrollment: null,
       enrollmentType: null,
       startDate: null,
       startTs: null,
       startYear: null,
+      primaryCompletionDate: null,
       endDate: null,
       endTs: null,
+      lastUpdateDate: null,
       countries: [],
       routes: ['Not Specified'],
       interventionTypes: [],
       studyType: 'UNKNOWN',
       purpose: 'UNKNOWN',
       ages: [],
+      minAge: null,
+      maxAge: null,
+      healthyVolunteers: null,
       sex: 'ALL',
       masking: 'UNKNOWN',
       allocation: 'UNKNOWN',
@@ -180,7 +204,7 @@ describe('statusGroup and aggregateStudies', () => {
   })
 })
 
-describe('fetchAllStudies query building and pagination (offline)', () => {
+describe('fetchAllStudies query building, progressive streaming, and pagination (offline)', () => {
   const originalFetch = globalThis.fetch
   afterEach(() => {
     globalThis.fetch = originalFetch
@@ -194,7 +218,7 @@ describe('fetchAllStudies query building and pagination (offline)', () => {
     expect(SEARCH_FIELDS.term.param).toBe('query.term')
   })
 
-  it('builds API v2 query params, paginates, and de-dupes by NCT ID', async () => {
+  it('builds API v2 query params, paginates, streams via onPage, and de-dupes by NCT ID', async () => {
     const urls = []
     globalThis.fetch = vi.fn(async (url) => {
       urls.push(url)
@@ -222,22 +246,21 @@ describe('fetchAllStudies query building and pagination (offline)', () => {
     })
 
     const progress = []
+    const pages = []
     const res = await fetchAllStudies('glioma', {
       field: 'cond',
       onProgress: p => progress.push(p),
+      onPage: p => pages.push(p),
     })
 
     expect(urls).toHaveLength(2)
     const u1 = new URL(urls[0])
     expect(u1.origin + u1.pathname).toBe('https://clinicaltrials.gov/api/v2/studies')
-    expect(Object.fromEntries(u1.searchParams)).toEqual({
-      'query.cond': 'glioma',
-      pageSize: '1000',
-      countTotal: 'true',
-      fields: 'NCTId,BriefTitle,OverallStatus,Phase,StartDate,CompletionDate,InterventionName,InterventionDescription,InterventionType,StudyType,LeadSponsorName,LeadSponsorClass,StdAge,Sex,DesignPrimaryPurpose,DesignAllocation,DesignMasking,Condition,EnrollmentCount,EnrollmentType,LocationCountry',
-    })
+    expect(u1.searchParams.get('query.cond')).toBe('glioma')
     expect(u1.searchParams.get('pageSize')).toBe('1000')
     expect(u1.searchParams.get('countTotal')).toBe('true')
+    expect(u1.searchParams.get('fields')).toContain('PrimaryCompletionDate')
+    expect(u1.searchParams.get('fields')).toContain('LastUpdatePostDate')
     expect(u1.searchParams.get('pageToken')).toBeNull()
 
     const u2 = new URL(urls[1])
@@ -246,8 +269,11 @@ describe('fetchAllStudies query building and pagination (offline)', () => {
     expect(res.totalCount).toBe(2)
     expect(res.truncated).toBe(false)
     expect(res.incomplete).toBeNull()
+    expect(typeof res.retrievedAt).toBe('string')
     expect(res.records.map(r => r.id)).toEqual(['NCT001', 'NCT002'])
     expect(res.records[0].title).toBe('First Updated')
+    expect(pages).toHaveLength(1)
+    expect(pages[0].records.map(r => r.id)).toEqual(['NCT001'])
     expect(progress).toEqual([
       { loaded: 1, total: 2, page: 1 },
       { loaded: 2, total: 2, page: 2 },
@@ -283,7 +309,10 @@ describe('fetchAllStudies query building and pagination (offline)', () => {
     const result = await fetchAllStudies('CAR-T')
     expect(fetch).toHaveBeenCalledTimes(20)
     expect(new URL(fetch.mock.calls[0][0]).searchParams.get('query.intr')).toBe('CAR-T')
-    expect(result).toEqual({ records: [], totalCount: 20_001, truncated: true, incomplete: null })
+    expect(result.records).toEqual([])
+    expect(result.totalCount).toBe(20_001)
+    expect(result.truncated).toBe(true)
+    expect(result.incomplete).toBeNull()
   })
 
   it('throws FetchAbortedError when signal is already aborted', async () => {

@@ -52,11 +52,16 @@ export default function SearchBar({
     }
   }
 
-  // "/" focuses the search box from anywhere outside form fields
   useEffect(() => {
     function onKey(e) {
-      if (e.key === '/' && !e.altKey && !e.ctrlKey && !e.metaKey && !inputRef.current?.disabled &&
-          !e.target.closest?.('input, textarea, select, [contenteditable]')) {
+      if (
+        e.key === '/' &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !inputRef.current?.disabled &&
+        !e.target.closest?.('input, textarea, select, [contenteditable]')
+      ) {
         e.preventDefault()
         inputRef.current?.focus()
       }
@@ -75,26 +80,31 @@ export default function SearchBar({
           setHi(-1)
         }
       }}
-      onSubmit={e => { e.preventDefault(); submit() }}
+      onSubmit={e => {
+        e.preventDefault()
+        submit()
+      }}
     >
-      <div className="flex gap-2">
-        <div className="relative flex-1 min-w-0 flex rounded-xl border border-slate-300 hover:border-slate-400 bg-white shadow-card focus-within:ring-2 focus-within:ring-brand-700 focus-within:border-brand-700 transition-colors">
+      <div className="flex gap-2.5">
+        <div className="relative flex-1 min-w-0 flex h-[41px] rounded-[10px] border border-[#2b394c] hover:border-[#3d526e] bg-[#111d2def] focus-within:border-[#4be1d2] focus-within:shadow-[0_0_0_2px_rgba(75,225,210,0.2)] transition-all">
           <label htmlFor={`${inputId}-field`} className="sr-only">Search scope</label>
           <select
             id={`${inputId}-field`}
             value={field}
             onChange={e => setField(e.target.value)}
             disabled={disabled}
-            className="rounded-l-xl bg-slate-50 hover:bg-slate-100/80 border-r border-slate-200 text-xs font-semibold text-slate-700 pl-2.5 sm:pl-3 pr-1.5 sm:pr-2 py-2.5 max-w-[106px] sm:max-w-none focus:outline-none focus-visible:ring-inset focus-visible:ring-offset-0 cursor-pointer transition-colors disabled:opacity-50"
+            className="h-full rounded-l-[9px] bg-[#162437] hover:bg-[#1b2c43] border-r border-[#2b394c] text-xs font-semibold text-[#f3f7fc] pl-3 pr-2 max-w-[116px] sm:max-w-none focus:outline-none cursor-pointer transition-colors disabled:opacity-50"
           >
             {Object.entries(SEARCH_FIELDS).map(([k, v]) => (
-              <option key={k} value={k}>{v.label}</option>
+              <option key={k} value={k} className="bg-[#101a29] text-[#f3f7fc]">
+                {v.label}
+              </option>
             ))}
           </select>
           <div className="relative flex-1 min-w-0">
             <label htmlFor={inputId} className="sr-only">Search ClinicalTrials.gov</label>
             <Search
-              className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none"
+              className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#93a4bb] pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -108,19 +118,27 @@ export default function SearchBar({
               aria-activedescendant={activeMatch ? `${listId}-${hi}` : undefined}
               autoComplete="off"
               value={value}
-              onChange={e => { setValue(e.target.value); setHi(-1); setOpen(true) }}
+              onChange={e => {
+                setValue(e.target.value)
+                setHi(-1)
+                setOpen(true)
+              }}
               onKeyDown={onKeyDown}
               onFocus={() => setOpen(true)}
               disabled={disabled}
               placeholder={placeholder ?? SEARCH_FIELDS[field].placeholder}
-              className="w-full min-w-0 pl-9 pr-9 py-2.5 rounded-r-xl bg-transparent text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus-visible:ring-inset focus-visible:ring-offset-0 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full h-full min-w-0 pl-9 pr-9 rounded-r-[9px] bg-transparent text-sm text-[#f3f7fc] placeholder:text-[#93a4bb] focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
             />
             {value && !disabled && (
               <button
                 type="button"
                 aria-label="Clear search text"
-                onClick={() => { setValue(''); setHi(-1); inputRef.current?.focus() }}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
+                onClick={() => {
+                  setValue('')
+                  setHi(-1)
+                  inputRef.current?.focus()
+                }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md text-[#93a4bb] hover:text-[#f3f7fc] hover:bg-[#1e2e44] transition-colors"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -130,34 +148,41 @@ export default function SearchBar({
         <button
           type="submit"
           disabled={!value.trim() || disabled}
-          className="btn-primary flex items-center justify-center gap-2 whitespace-nowrap flex-shrink-0"
+          className="btn-primary whitespace-nowrap flex-shrink-0"
         >
-          {loading
-            ? <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
-            : <Search className="w-4 h-4" aria-hidden="true" />}
-          <span className="hidden sm:inline text-sm">{loading ? 'Searching…' : 'Search'}</span>
+          {loading ? (
+            <span
+              className="w-4 h-4 border-2 border-[#052824]/30 border-t-[#052824] rounded-full animate-spin"
+              aria-hidden="true"
+            />
+          ) : (
+            <Search className="w-4 h-4" aria-hidden="true" />
+          )}
+          <span className="hidden sm:inline">{loading ? 'Loading…' : 'Analyze'}</span>
           <span className="sr-only sm:hidden">Search</span>
         </button>
       </div>
 
-      <p className="mt-1.5 text-[11px] text-slate-500 hidden sm:block">
-        Press <kbd className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-sans text-slate-700">/</kbd> to focus
+      <p className="mt-1.5 text-[11px] text-[#93a4bb] hidden sm:block">
+        Press <kbd className="px-1.5 py-0.5 rounded bg-[#152234] border border-[#2b394c] font-sans text-[#adbbce]">/</kbd> to focus
         {' · '}
-        <kbd className="px-1 py-0.5 rounded bg-slate-100 border border-slate-200 font-sans text-slate-700">↑</kbd>{' '}
-        <kbd className="px-1 py-0.5 rounded bg-slate-100 border border-slate-200 font-sans text-slate-700">↓</kbd> for recent searches
+        <kbd className="px-1 py-0.5 rounded bg-[#152234] border border-[#2b394c] font-sans text-[#adbbce]">↑</kbd>{' '}
+        <kbd className="px-1 py-0.5 rounded bg-[#152234] border border-[#2b394c] font-sans text-[#adbbce]">↓</kbd> recent searches
       </p>
 
       {showList && (
-        <div
-          className="absolute top-full mt-1.5 left-0 right-0 bg-white rounded-xl border border-slate-200 shadow-lg z-50"
-        >
-          <div className="px-3.5 py-2 text-xs font-semibold text-slate-500 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div className="absolute top-full mt-2 left-0 right-0 bg-[#101a29] rounded-[12px] border border-[#2b394c] shadow-card-hover z-50 overflow-hidden">
+          <div className="px-3.5 py-2 text-xs font-semibold text-[#93a4bb] border-b border-[#1d2a3a] flex items-center justify-between bg-[#0e1826]">
             <span>Recent searches</span>
             {onClearHistory && (
               <button
                 type="button"
-                onClick={() => { inputRef.current?.focus(); setHi(-1); onClearHistory() }}
-                className="flex items-center gap-1 font-medium text-slate-600 hover:text-red-700 transition-colors"
+                onClick={() => {
+                  inputRef.current?.focus()
+                  setHi(-1)
+                  onClearHistory()
+                }}
+                className="flex items-center gap-1 font-medium text-[#93a4bb] hover:text-[#ff9c92] transition-colors"
               >
                 <Trash2 className="w-3 h-3" aria-hidden="true" /> Clear
               </button>
@@ -173,14 +198,16 @@ export default function SearchBar({
                 onMouseDown={e => e.preventDefault()}
                 onClick={() => submit(h.query, h.field)}
                 onMouseEnter={() => setHi(i)}
-                className={`flex items-center gap-2.5 px-3.5 py-2.5 text-sm cursor-pointer text-slate-800 transition-colors ${
-                  i === hi ? 'bg-brand-50 text-brand-900' : 'hover:bg-slate-50'
+                className={`flex items-center gap-2.5 px-3.5 py-2.5 text-sm cursor-pointer transition-colors ${
+                  i === hi
+                    ? 'bg-[#182638] text-[#4be1d2]'
+                    : 'text-[#f3f7fc] hover:bg-[#152234]'
                 }`}
               >
-                <Clock className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" aria-hidden="true" />
+                <Clock className="w-3.5 h-3.5 text-[#93a4bb] flex-shrink-0" aria-hidden="true" />
                 <span className="truncate">{h.query}</span>
                 {h.field !== 'intr' && (
-                  <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide text-slate-500 flex-shrink-0">
+                  <span className="ml-auto pill-badge pill-neutral text-[10px] uppercase tracking-wide flex-shrink-0">
                     {SEARCH_FIELDS[h.field].label}
                   </span>
                 )}

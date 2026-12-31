@@ -4,6 +4,7 @@
  * @typedef {'intr' | 'cond' | 'term' | 'target'} SearchField
  * @typedef {'recruiting' | 'active' | 'no_longer'} StatusGroupKey
  * @typedef {'all' | StatusGroupKey} GroupFilterKey
+ * @typedef {'overview' | 'geography' | 'trials' | 'compare'} NavView
  *
  * @typedef {object} SearchQuery
  * @property {string} query
@@ -17,19 +18,25 @@
  * @property {string} sponsor
  * @property {string} sponsorClass
  * @property {string[]} conditions
+ * @property {string[]} interventions
  * @property {number | null} enrollment
  * @property {string | null} enrollmentType
  * @property {string | null} startDate
  * @property {number | null} startTs
  * @property {number | null} startYear
+ * @property {string | null} primaryCompletionDate
  * @property {string | null} endDate
  * @property {number | null} endTs
+ * @property {string | null} lastUpdateDate
  * @property {string[]} countries
  * @property {string[]} routes
  * @property {string[]} interventionTypes
  * @property {string} studyType
  * @property {string} purpose
  * @property {string[]} ages
+ * @property {string | null} minAge
+ * @property {string | null} maxAge
+ * @property {boolean | null} healthyVolunteers
  * @property {string} sex
  * @property {string} masking
  * @property {string} allocation
@@ -59,6 +66,8 @@
  * @property {string | null} incomplete
  * @property {object | null} [profile]
  * @property {string | null} [siteQuery]
+ * @property {string} retrievedAt
+ * @property {boolean} [streaming]
  * @property {string} color
  *
  * @typedef {object} DashboardFilters
@@ -67,8 +76,18 @@
  * @property {string[]} cls
  * @property {string[]} country
  * @property {string[]} sponsor
+ * @property {string[]} condition
+ * @property {string[]} intervention
  * @property {string[]} enr
  * @property {string[]} label
+ * @property {string[]} route
+ * @property {string[]} interventionType
+ * @property {string[]} studyType
+ * @property {string[]} purpose
+ * @property {string[]} ageGroup
+ * @property {string[]} sex
+ * @property {string[]} masking
+ * @property {string[]} allocation
  * @property {number | null} yearFrom
  * @property {number | null} yearTo
  * @property {string} text

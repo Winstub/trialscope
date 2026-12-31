@@ -1,17 +1,27 @@
 import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, ExternalLink, Search, ChevronLeft, ChevronRight } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Bookmark,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  ExternalLink,
+  Search,
+} from 'lucide-react'
 import { PHASE_CONFIG, PHASE_ORDER, STATUS_CONFIG, DIMENSION_CONFIG } from '../utils/constants.js'
 import { formatDate } from '../utils/api.js'
 import { isEnrollmentOutlier } from '../utils/filters.js'
 import { fmt } from '../utils/format.js'
-import { CHART_TOKENS } from '../utils/tokens.js'
+import { CHART_TOKENS, PHASE_BADGE_TONE, STATUS_BADGE_TONE } from '../utils/tokens.js'
 import TargetBadge from './TargetBadge.jsx'
 
 const PAGE_SIZE = 25
 
 const COLUMNS = [
   { key: 'id',         label: 'NCT ID' },
-  { key: 'title',      label: 'Title' },
+  { key: 'title',      label: 'Study Title' },
   { key: 'label',      label: 'Target', targetOnly: true },
   { key: 'phase',      label: 'Phase' },
   { key: 'status',     label: 'Status' },
@@ -22,12 +32,13 @@ const COLUMNS = [
   { key: 'end',        label: 'Completion' },
 ]
 
-function StatusBadge({ status }) {
+export function StatusPill({ status }) {
   const cfg = STATUS_CONFIG[status]
+  const tone = STATUS_BADGE_TONE[status] ?? 'pill-neutral'
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 whitespace-nowrap">
+    <span className={`pill-badge ${tone}`}>
       <span
-        className="w-2 h-2 rounded-full flex-shrink-0"
+        className="w-1.5 h-1.5 rounded-full flex-shrink-0"
         style={{ backgroundColor: cfg?.color ?? CHART_TOKENS.fallbackColor }}
         aria-hidden="true"
       />
@@ -36,46 +47,36 @@ function StatusBadge({ status }) {
   )
 }
 
-function PhaseChips({ phases }) {
+export function PhasePills({ phases }) {
   return (
     <span className="inline-flex flex-wrap gap-1">
       {[...phases]
         .sort((a, b) => PHASE_ORDER.indexOf(a) - PHASE_ORDER.indexOf(b))
-        .map(p => {
-          const color = PHASE_CONFIG[p]?.color ?? CHART_TOKENS.fallbackColor
-          return (
-            <span
-              key={p}
-              className="px-1.5 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap text-slate-800"
-              style={{
-                backgroundColor: `${color}14`,
-                boxShadow: `inset 2px 0 0 ${color}`,
-              }}
-            >
-              {PHASE_CONFIG[p]?.shortLabel ?? p}
-            </span>
-          )
-        })}
+        .map(p => (
+          <span key={p} className={`pill-badge ${PHASE_BADGE_TONE[p] ?? 'pill-neutral'}`}>
+            {PHASE_CONFIG[p]?.shortLabel ?? p}
+          </span>
+        ))}
     </span>
   )
 }
 
 function Conditions({ list }) {
-  if (!list.length) return <span className="text-slate-500">—</span>
+  if (!list.length) return <span className="text-[#93a4bb]">—</span>
   return (
-    <span className="line-clamp-2" title={list.join('; ')}>
+    <span className="line-clamp-2 text-[#adbbce]" title={list.join('; ')}>
       {list.slice(0, 2).join('; ')}
-      {list.length > 2 && <span className="text-slate-500"> +{list.length - 2}</span>}
+      {list.length > 2 && <span className="text-[#93a4bb]"> +{list.length - 2}</span>}
     </span>
   )
 }
 
 function Enroll({ r }) {
-  if (!r.enrollment) return <span className="text-slate-500">—</span>
+  if (!r.enrollment) return <span className="text-[#93a4bb]">—</span>
   if (isEnrollmentOutlier(r.enrollment)) {
     return (
       <span
-        className="text-amber-800 font-medium"
+        className="text-[#ffc17a] font-medium"
         title="Implausible reported value — excluded from enrollment totals, median and distribution"
       >
         {fmt(r.enrollment)}
@@ -87,62 +88,142 @@ function Enroll({ r }) {
   return (
     <span title={r.enrollmentType === 'ESTIMATED' ? 'Estimated enrollment' : 'Actual enrollment'}>
       {fmt(r.enrollment)}
-      {r.enrollmentType === 'ESTIMATED' && <span className="text-slate-500">*</span>}
+      {r.enrollmentType === 'ESTIMATED' && <span className="text-[#93a4bb]">*</span>}
     </span>
   )
 }
 
-export default function TrialTable({ rows, totalBeforeFilter, sort, dir, onSort, text, onText, onExport, showTarget = false }) {
+export default function TrialTable({
+  rows,
+  totalBeforeFilter,
+  sort,
+  dir,
+  onSort,
+  text,
+  onText,
+  onExport,
+  bookmarks = [],
+  onToggleBookmark,
+  onSelectTrial,
+  selectedTrialId = null,
+  showTarget = false,
+}) {
   const columns = COLUMNS.filter(c => showTarget || !c.targetOnly)
-  const [pageState, setPageState] = useState({ rows, sort, dir, page: 0 })
-  if (pageState.rows !== rows || pageState.sort !== sort || pageState.dir !== dir) {
-    setPageState({ rows, sort, dir, page: 0 })
-  }
-  const setPage = page => setPageState({ rows, sort, dir, page })
+  const [savedOnly, setSavedOnly] = useState(false)
+  const bookmarkSet = useMemo(() => new Set(bookmarks), [bookmarks])
 
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const displayRows = useMemo(
+    () => (savedOnly ? rows.filter(r => bookmarkSet.has(r.id)) : rows),
+    [rows, savedOnly, bookmarkSet],
+  )
+
+  const savedInCurrent = useMemo(
+    () => rows.reduce((n, r) => n + (bookmarkSet.has(r.id) ? 1 : 0), 0),
+    [rows, bookmarkSet],
+  )
+
+  const [pageState, setPageState] = useState({ rows: displayRows, sort, dir, page: 0 })
+  if (pageState.rows !== displayRows || pageState.sort !== sort || pageState.dir !== dir) {
+    setPageState({ rows: displayRows, sort, dir, page: 0 })
+  }
+  const setPage = page => setPageState({ rows: displayRows, sort, dir, page })
+
+  const pages = Math.max(1, Math.ceil(displayRows.length / PAGE_SIZE))
   const cur = Math.min(pageState.page, pages - 1)
-  const slice = useMemo(() => rows.slice(cur * PAGE_SIZE, cur * PAGE_SIZE + PAGE_SIZE), [rows, cur])
+  const slice = useMemo(
+    () => displayRows.slice(cur * PAGE_SIZE, cur * PAGE_SIZE + PAGE_SIZE),
+    [displayRows, cur],
+  )
   const sponsorColors = DIMENSION_CONFIG.sponsorClass.colors
   const sponsorLabels = DIMENSION_CONFIG.sponsorClass.labels
 
   return (
     <section className="card print-table overflow-hidden" aria-labelledby="trials-h">
-      <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-3 justify-between border-b border-slate-100">
+      {/* Header & Controls */}
+      <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center gap-3.5 justify-between border-b border-[#1d2a3a]">
         <div>
-          <h3 id="trials-h" className="card-title">Trials</h3>
+          <h2 id="trials-h" className="section-h2">Clinical Trials Directory</h2>
           <p className="card-sub tabular-nums">
-            {fmt(rows.length)}
-            {rows.length !== totalBeforeFilter && ` of ${fmt(totalBeforeFilter)}`} trials <span className="no-print">· * estimated enrollment</span>
+            {fmt(displayRows.length)}
+            {displayRows.length !== totalBeforeFilter && ` of ${fmt(totalBeforeFilter)}`} trials
+            <span className="no-print"> · click any row to inspect full details · * estimated enrollment</span>
           </p>
-          {rows.length > 0 && <p className="print-only text-xs">Rows {cur * PAGE_SIZE + 1}–{cur * PAGE_SIZE + slice.length} · * estimated enrollment</p>}
         </div>
-        <div className="relative w-full sm:w-72 no-print">
-          <label htmlFor="table-filter" className="sr-only">Filter trials by keyword</label>
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" aria-hidden="true" />
-          <input
-            id="table-filter"
-            type="search"
-            value={text}
-            onChange={e => onText(e.target.value)}
-            placeholder="Filter by title, NCT, sponsor, condition…"
-            className="pl-8 pr-3 py-2 w-full text-sm rounded-xl border border-slate-300 hover:border-slate-400 bg-white text-slate-900 placeholder:text-slate-500 transition-colors"
-          />
+
+        <div className="flex flex-wrap items-center gap-2.5 no-print">
+          <div className="relative flex-1 sm:flex-none sm:w-72">
+            <label htmlFor="table-filter" className="sr-only">Search trials in table</label>
+            <Search
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#93a4bb] pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              id="table-filter"
+              type="search"
+              value={text}
+              onChange={e => onText(e.target.value)}
+              placeholder="Search title, NCT, sponsor, drug…"
+              className="ctrl-input pl-10 pr-3 w-full"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSavedOnly(s => !s)}
+            aria-pressed={savedOnly}
+            className={`h-[41px] px-3.5 rounded-[10px] border text-xs sm:text-sm font-medium inline-flex items-center gap-2 transition-all tabular-nums ${
+              savedOnly
+                ? 'bg-[#ffc17a]/15 border-[#ffc17a]/60 text-[#ffc17a]'
+                : 'bg-[#111d2def] border-[#2b394c] text-[#adbbce] hover:border-[#3d526e] hover:text-[#f3f7fc]'
+            }`}
+          >
+            <Bookmark className={`w-4 h-4 ${savedOnly ? 'fill-current' : ''}`} aria-hidden="true" />
+            <span>Saved ({fmt(savedInCurrent)})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onExport}
+            disabled={displayRows.length === 0}
+            className="btn-secondary"
+            title="Export filtered trials to CSV"
+          >
+            <Download className="w-4 h-4 text-[#4be1d2]" aria-hidden="true" />
+            <span>Export CSV</span>
+          </button>
         </div>
       </div>
 
-      {rows.length === 0 ? (
-        <div className="p-10 text-center">
-          <p className="text-sm font-medium text-slate-700">No trials match the current filters.</p>
-          <p className="text-xs text-slate-500 mt-1">Try removing a filter chip above or clearing the table search box.</p>
+      {displayRows.length === 0 ? (
+        <div className="p-12 text-center">
+          <p className="text-sm font-semibold text-[#f3f7fc]">
+            {savedOnly ? 'No bookmarked trials match the active filters.' : 'No trials match the current filters.'}
+          </p>
+          <p className="text-xs text-[#93a4bb] mt-1.5">
+            {savedOnly
+              ? 'Click the bookmark icon on any trial row or inside the detail drawer to save studies.'
+              : 'Try removing an active filter chip or clearing the table search box.'}
+          </p>
+          {savedOnly && (
+            <button
+              type="button"
+              onClick={() => setSavedOnly(false)}
+              className="mt-4 btn-secondary btn-compact"
+            >
+              Show all {fmt(rows.length)} matching trials
+            </button>
+          )}
         </div>
       ) : (
         <>
           {/* Desktop & Print table */}
           <div className="overflow-x-auto hidden md:block print:block print:overflow-visible">
-            <table className="w-full text-[13px]">
-              <thead className="bg-slate-50/90 border-b border-slate-200/80 text-xs text-slate-600">
+            <table className="obs-table">
+              <thead>
                 <tr>
+                  <th scope="col" className="w-10 no-print">
+                    <span className="sr-only">Save</span>
+                  </th>
                   {columns.map(c => {
                     const active = sort === c.key
                     return (
@@ -150,7 +231,7 @@ export default function TrialTable({ rows, totalBeforeFilter, sort, dir, onSort,
                         key={c.key}
                         scope="col"
                         aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                        className={`px-3 py-2.5 font-semibold whitespace-nowrap ${c.align === 'right' ? 'text-right' : 'text-left'}`}
+                        className={`whitespace-nowrap ${c.align === 'right' ? 'text-right' : 'text-left'}`}
                       >
                         {c.nosort ? (
                           c.label
@@ -158,14 +239,20 @@ export default function TrialTable({ rows, totalBeforeFilter, sort, dir, onSort,
                           <button
                             type="button"
                             onClick={() => onSort(c.key)}
-                            className={`inline-flex items-center gap-1 hover:text-slate-900 transition-colors ${active ? 'text-slate-900' : ''}`}
+                            className={`inline-flex items-center gap-1 uppercase tracking-[0.06em] hover:text-[#f3f7fc] transition-colors ${
+                              active ? 'text-[#4be1d2]' : ''
+                            }`}
                           >
                             {c.label}
-                            {active
-                              ? dir === 'asc'
-                                ? <ArrowUp className="w-3 h-3 text-brand-700" aria-hidden="true" />
-                                : <ArrowDown className="w-3 h-3 text-brand-700" aria-hidden="true" />
-                              : <ArrowUpDown className="w-3 h-3 text-slate-400" aria-hidden="true" />}
+                            {active ? (
+                              dir === 'asc' ? (
+                                <ArrowUp className="w-3.5 h-3.5 text-[#4be1d2]" aria-hidden="true" />
+                              ) : (
+                                <ArrowDown className="w-3.5 h-3.5 text-[#4be1d2]" aria-hidden="true" />
+                              )
+                            ) : (
+                              <ArrowUpDown className="w-3 h-3 text-[#60738e]" aria-hidden="true" />
+                            )}
                           </button>
                         )}
                       </th>
@@ -173,121 +260,180 @@ export default function TrialTable({ rows, totalBeforeFilter, sort, dir, onSort,
                   })}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {slice.map(r => (
-                  <tr key={r.id} className="hover:bg-slate-50/80 align-top transition-colors">
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      <a
-                        href={`https://clinicaltrials.gov/study/${r.id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-brand-700 hover:text-brand-800 hover:underline"
-                      >
-                        {r.id}
-                        <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                        <span className="sr-only">(opens ClinicalTrials.gov)</span>
-                      </a>
-                    </td>
-                    <td className="px-3 py-2.5 min-w-[210px] max-w-xs text-slate-900 leading-snug">
-                      <span className="line-clamp-2" title={r.title}>{r.title}</span>
-                    </td>
-                    {showTarget && <td className="px-3 py-2.5"><TargetBadge target={r.target} /></td>}
-                    <td className="px-3 py-2.5"><PhaseChips phases={r.phases} /></td>
-                    <td className="px-3 py-2.5"><StatusBadge status={r.status} /></td>
-                    <td className="px-3 py-2.5 min-w-[130px] max-w-[175px]">
-                      <span className="flex items-start gap-1.5 text-slate-700">
-                        <span
-                          className="mt-1.5 w-2 h-2 rounded-full flex-shrink-0"
-                          style={{ backgroundColor: sponsorColors[r.sponsorClass] ?? CHART_TOKENS.fallbackColor }}
-                          title={sponsorLabels[r.sponsorClass] ?? r.sponsorClass}
-                        />
-                        <span className="line-clamp-2 leading-snug" title={r.sponsor}>{r.sponsor}</span>
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 min-w-[130px] max-w-[190px] text-slate-700 leading-snug">
-                      <Conditions list={r.conditions} />
-                    </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-slate-800 whitespace-nowrap">
-                      <Enroll r={r} />
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap tabular-nums text-slate-700">{formatDate(r.startDate)}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap tabular-nums text-slate-700">{formatDate(r.endDate)}</td>
-                  </tr>
-                ))}
+              <tbody>
+                {slice.map(r => {
+                  const isSaved = bookmarkSet.has(r.id)
+                  const isSelected = selectedTrialId === r.id
+                  return (
+                    <tr
+                      key={r.id}
+                      onClick={() => onSelectTrial?.(r)}
+                      className={`cursor-pointer ${isSelected ? '!bg-[#192b41]' : ''}`}
+                    >
+                      <td className="no-print" onClick={e => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => onToggleBookmark?.(r.id)}
+                          aria-pressed={isSaved}
+                          aria-label={isSaved ? `Remove bookmark for ${r.id}` : `Bookmark ${r.id}`}
+                          className={`p-1.5 rounded-lg transition-colors ${
+                            isSaved
+                              ? 'text-[#ffc17a] hover:bg-[#ffc17a]/15'
+                              : 'text-[#60738e] hover:text-[#f3f7fc] hover:bg-[#22344c]'
+                          }`}
+                        >
+                          <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} aria-hidden="true" />
+                        </button>
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <a
+                          href={`https://clinicaltrials.gov/study/${r.id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={e => e.stopPropagation()}
+                          className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-[#4be1d2] hover:text-[#7cf0e4] hover:underline"
+                        >
+                          {r.id}
+                          <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                          <span className="sr-only">(opens ClinicalTrials.gov)</span>
+                        </a>
+                      </td>
+                      <td className="min-w-[220px] max-w-xs leading-snug font-medium text-[#f3f7fc]">
+                        <span className="line-clamp-2" title={r.title}>{r.title}</span>
+                      </td>
+                      {showTarget && (
+                        <td>
+                          <TargetBadge target={r.target} />
+                        </td>
+                      )}
+                      <td>
+                        <PhasePills phases={r.phases} />
+                      </td>
+                      <td>
+                        <StatusPill status={r.status} />
+                      </td>
+                      <td className="min-w-[135px] max-w-[180px]">
+                        <span className="flex items-start gap-2 text-[#adbbce]">
+                          <span
+                            className="mt-1.5 w-2 h-2 rounded-full flex-shrink-0"
+                            style={{ backgroundColor: sponsorColors[r.sponsorClass] ?? CHART_TOKENS.fallbackColor }}
+                            title={sponsorLabels[r.sponsorClass] ?? r.sponsorClass}
+                          />
+                          <span className="line-clamp-2 leading-snug" title={r.sponsor}>{r.sponsor}</span>
+                        </span>
+                      </td>
+                      <td className="min-w-[130px] max-w-[190px] leading-snug">
+                        <Conditions list={r.conditions} />
+                      </td>
+                      <td className="text-right tabular-nums text-[#f3f7fc] whitespace-nowrap font-medium">
+                        <Enroll r={r} />
+                      </td>
+                      <td className="whitespace-nowrap tabular-nums text-[#adbbce]">{formatDate(r.startDate)}</td>
+                      <td className="whitespace-nowrap tabular-nums text-[#adbbce]">{formatDate(r.endDate)}</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
 
           {/* Mobile cards */}
-          <ul className="md:hidden print:hidden divide-y divide-slate-100">
-            <li className="px-4 py-2.5 bg-slate-50/90 flex items-center gap-2 text-xs text-slate-600">
-              <label htmlFor="m-sort" className="font-medium">Sort</label>
+          <ul className="md:hidden print:hidden divide-y divide-[#1d2a3a]">
+            <li className="px-4 py-3 bg-[#0d1725] flex items-center gap-2 text-xs text-[#93a4bb]">
+              <label htmlFor="m-sort" className="font-semibold uppercase tracking-wider">Sort</label>
               <select
                 id="m-sort"
                 value={sort ?? ''}
                 onChange={e => onSort(e.target.value || null, true)}
-                className="rounded-lg border border-slate-300 bg-white py-1 px-2 text-xs text-slate-800"
+                className="ctrl-input !h-[34px] px-2.5 text-xs"
               >
-                <option value="">Relevance</option>
-                {columns.filter(c => !c.nosort).map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
+                <option value="" className="bg-[#101a29]">Relevance</option>
+                {columns
+                  .filter(c => !c.nosort)
+                  .map(c => (
+                    <option key={c.key} value={c.key} className="bg-[#101a29]">
+                      {c.label}
+                    </option>
+                  ))}
               </select>
               <button
                 type="button"
                 onClick={() => sort && onSort(sort)}
                 disabled={!sort}
-                className="p-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 disabled:opacity-40"
+                className="btn-secondary btn-compact !px-2.5"
                 aria-label={`Sort direction: ${dir === 'asc' ? 'ascending' : 'descending'}. Toggle`}
               >
-                {dir === 'asc' ? <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" /> : <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />}
+                {dir === 'asc' ? (
+                  <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
               </button>
             </li>
-            {slice.map(r => (
-              <li key={r.id} className="p-4 space-y-2">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <a
-                    href={`https://clinicaltrials.gov/study/${r.id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-brand-700 hover:underline"
-                  >
-                    {r.id}
-                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                  </a>
-                  <span className="flex items-center gap-2">{showTarget && <TargetBadge target={r.target} />}<StatusBadge status={r.status} /></span>
-                </div>
-                <p className="text-sm font-medium text-slate-900 leading-snug break-words">{r.title}</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <PhaseChips phases={r.phases} />
-                  <span className="text-xs text-slate-600 break-words">{r.sponsor}</span>
-                </div>
-                <p className="text-xs text-slate-600 break-words"><Conditions list={r.conditions} /></p>
-                <p className="text-xs text-slate-600 tabular-nums">
-                  {formatDate(r.startDate)} → {formatDate(r.endDate)} · <Enroll r={r} /> participants
-                </p>
-              </li>
-            ))}
+            {slice.map(r => {
+              const isSaved = bookmarkSet.has(r.id)
+              return (
+                <li
+                  key={r.id}
+                  onClick={() => onSelectTrial?.(r)}
+                  className="p-4 space-y-2.5 hover:bg-[#182638] cursor-pointer transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation()
+                          onToggleBookmark?.(r.id)
+                        }}
+                        aria-pressed={isSaved}
+                        aria-label={isSaved ? `Remove bookmark for ${r.id}` : `Bookmark ${r.id}`}
+                        className={isSaved ? 'text-[#ffc17a]' : 'text-[#60738e]'}
+                      >
+                        <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} aria-hidden="true" />
+                      </button>
+                      <span className="font-mono text-xs font-semibold text-[#4be1d2]">{r.id}</span>
+                    </div>
+                    <span className="flex items-center gap-1.5">
+                      {showTarget && <TargetBadge target={r.target} />}
+                      <StatusPill status={r.status} />
+                    </span>
+                  </div>
+                  <p className="text-sm font-medium text-[#f3f7fc] leading-snug break-words">{r.title}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <PhasePills phases={r.phases} />
+                    <span className="text-xs text-[#adbbce] break-words">{r.sponsor}</span>
+                  </div>
+                  <p className="text-xs text-[#93a4bb] tabular-nums">
+                    {formatDate(r.startDate)} → {formatDate(r.endDate)} · <Enroll r={r} /> participants
+                  </p>
+                </li>
+              )
+            })}
           </ul>
 
-          <div className="px-4 sm:px-5 py-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 no-print">
+          {/* Pagination footer */}
+          <div className="px-5 py-3.5 border-t border-[#1d2a3a] flex flex-wrap items-center justify-between gap-3 text-xs text-[#93a4bb] no-print">
             <span className="tabular-nums">
-              {fmt(cur * PAGE_SIZE + 1)}–{fmt(Math.min(rows.length, (cur + 1) * PAGE_SIZE))} of {fmt(rows.length)}
+              Showing <strong className="text-[#f3f7fc]">{fmt(cur * PAGE_SIZE + 1)}–{fmt(Math.min(displayRows.length, (cur + 1) * PAGE_SIZE))}</strong> of{' '}
+              <strong className="text-[#f3f7fc]">{fmt(displayRows.length)}</strong>
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                className="btn-secondary px-2 py-1"
+                className="btn-secondary btn-compact !px-2.5"
                 disabled={cur === 0}
                 onClick={() => setPage(cur - 1)}
                 aria-label="Previous page"
               >
                 <ChevronLeft className="w-4 h-4" aria-hidden="true" />
               </button>
-              <span className="px-2 tabular-nums font-medium text-slate-700">
+              <span className="px-2 tabular-nums font-semibold text-[#f3f7fc]">
                 Page {fmt(cur + 1)} / {fmt(pages)}
               </span>
               <button
                 type="button"
-                className="btn-secondary px-2 py-1"
+                className="btn-secondary btn-compact !px-2.5"
                 disabled={cur >= pages - 1}
                 onClick={() => setPage(cur + 1)}
                 aria-label="Next page"
@@ -298,9 +444,9 @@ export default function TrialTable({ rows, totalBeforeFilter, sort, dir, onSort,
             <button
               type="button"
               onClick={onExport}
-              className="font-semibold text-brand-700 hover:text-brand-800 hover:underline"
+              className="font-semibold text-[#4be1d2] hover:text-[#7cf0e4] hover:underline"
             >
-              Export these {fmt(rows.length)} as CSV
+              Export {fmt(rows.length)} filtered as CSV
             </button>
           </div>
         </>

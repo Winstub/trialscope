@@ -8,7 +8,6 @@ const MAX_PAGES = 20 // 20k studies max per search
 const MAX_RETRIES = 4
 
 // ─── Route-of-administration extraction ──────────────────────────────────────
-// Ordered most-specific → least-specific so the first match wins per intervention.
 
 const ROA_PATTERNS = [
   ['Intratumoral',         /\bintratumor(?:al)?\b|\bintra-tumor|\bintralesion|\bintra-lesion|\bintraprostatic\b/i],
@@ -54,8 +53,6 @@ export class ApiError extends Error {
 }
 
 // ─── Dates ───────────────────────────────────────────────────────────────────
-// ClinicalTrials.gov returns "YYYY", "YYYY-MM" or "YYYY-MM-DD". Partial dates are
-// common (especially for estimated completion), so parse each component explicitly.
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 
@@ -80,25 +77,38 @@ export function formatDate(s) {
   return `${MONTHS[d.month - 1]} ${d.day}, ${d.year}`
 }
 
+export function formatTimestamp(iso) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return '—'
+  return d.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
 // ─── Fetching ────────────────────────────────────────────────────────────────
 
 export const SEARCH_FIELDS = {
-  intr: { label: 'Intervention', param: 'query.intr', placeholder: 'Search an intervention or treatment…' },
-  cond: { label: 'Condition',    param: 'query.cond', placeholder: 'Search a disease or condition…' },
-  term: { label: 'Any term',     param: 'query.term', placeholder: 'Search any term…' },
-  // Molecular target (PD-1, VEGF, HER2…): resolved to synonyms + drug names, then every trial is labelled Targets / Measures only / Unclear.
-  target: { label: 'Target',     param: null,         placeholder: 'Search a molecular target, e.g. PD-1, VEGF, HER2, CD19…' },
+  intr:   { label: 'Intervention', param: 'query.intr', placeholder: 'Search an intervention or treatment…' },
+  cond:   { label: 'Condition',    param: 'query.cond', placeholder: 'Search a disease or condition…' },
+  term:   { label: 'Any term',     param: 'query.term', placeholder: 'Search any term…' },
+  target: { label: 'Target',       param: null,         placeholder: 'Search a molecular target, e.g. PD-1, VEGF, HER2, CD19…' },
 }
 
 const FIELDS = [
-  'NCTId', 'BriefTitle', 'OverallStatus', 'Phase', 'StartDate', 'CompletionDate',
+  'NCTId', 'BriefTitle', 'OverallStatus', 'Phase', 'StartDate', 'PrimaryCompletionDate',
+  'CompletionDate', 'LastUpdatePostDate',
   'InterventionName', 'InterventionDescription', 'InterventionType',
   'StudyType', 'LeadSponsorName', 'LeadSponsorClass', 'StdAge', 'Sex',
+  'MinimumAge', 'MaximumAge', 'HealthyVolunteers',
   'DesignPrimaryPurpose', 'DesignAllocation', 'DesignMasking',
   'Condition', 'EnrollmentCount', 'EnrollmentType', 'LocationCountry',
 ].join(',')
 
-// Extra text the target classifier reads. It is classified while streaming and then discarded (never kept in memory).
 const TARGET_FIELDS = FIELDS + ',' + [
   'InterventionOtherName', 'ArmGroupLabel', 'ArmGroupDescription', 'ArmGroupType', 'BriefSummary', 'OfficialTitle', 'EligibilityCriteria',
   'PrimaryOutcomeMeasure', 'PrimaryOutcomeDescription', 'SecondaryOutcomeMeasure', 'SecondaryOutcomeDescription', 'Keyword',
@@ -120,7 +130,6 @@ function friendlyStatus(status, body) {
   return `ClinicalTrials.gov API error ${status}${body ? `: ${body.slice(0, 120)}` : ''}`
 }
 
-/** Fetch one page with retry + exponential backoff on 429 / 5xx / network errors. */
 async function fetchPage(url, { signal, onRetry }) {
   let attempt = 0
   for (;;) {
@@ -168,6 +177,7 @@ export function normalizeStudy(study) {
   const end   = parseDate(statusMod.completionDateStruct?.date)
   const enrollment = Number.isFinite(designMod.enrollmentInfo?.count) ? designMod.enrollmentInfo.count : null
   const countries = [...new Set((proto.contactsLocationsModule?.locations ?? []).map(l => l?.country).filter(Boolean))]
+  const interventionNames = [...new Set(interventions.map(i => i?.name?.trim()).filter(Boolean))]
 
   return {
     id: idMod.nctId ?? '',
@@ -177,34 +187,61 @@ export function normalizeStudy(study) {
     sponsor: sponsorMod.leadSponsor?.name?.trim() || 'Unknown sponsor',
     sponsorClass: sponsorMod.leadSponsor?.class ?? 'UNKNOWN',
     conditions: proto.conditionsModule?.conditions ?? [],
+    interventions: interventionNames,
     enrollment,
     enrollmentType: designMod.enrollmentInfo?.type ?? null,
     startDate: statusMod.startDateStruct?.date ?? null,
     startTs: start?.ts ?? null,
     startYear: start?.year ?? null,
+    primaryCompletionDate: statusMod.primaryCompletionDateStruct?.date ?? null,
     endDate: statusMod.completionDateStruct?.date ?? null,
     endTs: end?.ts ?? null,
+    lastUpdateDate: statusMod.lastUpdatePostDateStruct?.date ?? null,
     countries,
     routes: extractROAs(interventions),
     interventionTypes: [...new Set(interventions.map(i => i?.type).filter(Boolean))],
     studyType: designMod.studyType ?? 'UNKNOWN',
     purpose: designInfo.primaryPurpose ?? 'UNKNOWN',
     ages: eligMod.stdAges ?? [],
+    minAge: eligMod.minimumAge ?? null,
+    maxAge: eligMod.maximumAge ?? null,
+    healthyVolunteers: typeof eligMod.healthyVolunteers === 'boolean' ? eligMod.healthyVolunteers : null,
     sex: eligMod.sex ?? 'ALL',
     masking: designInfo.maskingInfo?.masking ?? 'UNKNOWN',
     allocation: designInfo.allocation ?? 'UNKNOWN',
   }
 }
 
+const detailCache = new Map()
+
 /**
- * Target search: resolve the target, pull candidates from ClinicalTrials.gov (synonyms via query.term, drug names via
- * query.intr in chunks), de-dupe by NCT id under the same 20k cap, and classify every trial.
+ * Fetch extended narrative fields (brief summary, official title, eligibility criteria) for the detail drawer.
  */
-async function fetchTargetStudies(query, { onProgress, signal } = {}) {
+export async function fetchStudyDetail(nctId, { signal } = {}) {
+  if (!nctId) return null
+  if (detailCache.has(nctId)) return detailCache.get(nctId)
+  const url = `${BASE_URL}/${encodeURIComponent(nctId)}?fields=OfficialTitle,BriefSummary,EligibilityCriteria`
+  const res = await fetch(url, { signal })
+  if (!res.ok) return null
+  const json = await res.json()
+  const proto = json?.protocolSection ?? {}
+  const detail = {
+    officialTitle: proto.identificationModule?.officialTitle ?? null,
+    briefSummary: proto.descriptionModule?.briefSummary ?? null,
+    eligibilityCriteria: proto.eligibilityModule?.eligibilityCriteria ?? null,
+  }
+  detailCache.set(nctId, detail)
+  return detail
+}
+
+async function fetchTargetStudies(query, { onProgress, onPage, signal } = {}) {
   onProgress?.({ loaded: 0, total: 0, page: 0, phase: 'Resolving target synonyms and drug names…' })
   const profile = await resolveTarget(query, { signal })
   const cq = candidateQueries(profile)
-  const jobs = [{ param: 'query.term', value: cq.term, kind: 'synonyms' }, ...cq.intr.map(value => ({ param: 'query.intr', value, kind: 'drugs' }))].filter(j => j.value)
+  const jobs = [
+    { param: 'query.term', value: cq.term, kind: 'synonyms' },
+    ...cq.intr.map(value => ({ param: 'query.intr', value, kind: 'drugs' })),
+  ].filter(j => j.value)
   const cap = PAGE_SIZE * MAX_PAGES
   const byId = new Map()
   let seenTotal = 0, pageNum = 0, truncated = false, incomplete = null
@@ -235,16 +272,31 @@ async function fetchTargetStudies(query, { onProgress, signal } = {}) {
       pageToken = data.nextPageToken ?? null
       pageNum++
       onProgress?.({ loaded: byId.size, total: seenTotal, page: pageNum, phase: job.kind === 'drugs' ? 'Adding trials found by drug name…' : 'Loading trials matching the target…' })
+      if (onPage && byId.size > 0) {
+        onPage({
+          records: [...byId.values()],
+          totalCount: Math.max(seenTotal, byId.size),
+          page: pageNum,
+          profile,
+        })
+      }
     } while (pageToken)
     perQuery[perQuery.length - 1].added = newHere
   }
-  // The union is at most seenTotal; if nothing was truncated the unique count is the real total.
   const totalCount = truncated || incomplete ? Math.max(seenTotal, byId.size) : byId.size
-  return { records: [...byId.values()], totalCount, truncated, incomplete, profile, perQuery }
+  return {
+    records: [...byId.values()],
+    totalCount,
+    truncated,
+    incomplete,
+    profile,
+    perQuery,
+    retrievedAt: new Date().toISOString(),
+  }
 }
 
-export async function fetchAllStudies(query, { field = 'intr', onProgress, signal } = {}) {
-  if (field === 'target') return fetchTargetStudies(query, { onProgress, signal })
+export async function fetchAllStudies(query, { field = 'intr', onProgress, onPage, signal } = {}) {
+  if (field === 'target') return fetchTargetStudies(query, { onProgress, onPage, signal })
   const fieldCfg = SEARCH_FIELDS[field] ?? SEARCH_FIELDS.intr
   const byId = new Map()
   let pageToken = null
@@ -269,7 +321,6 @@ export async function fetchAllStudies(query, { field = 'intr', onProgress, signa
         onRetry: r => onProgress?.({ loaded: byId.size, total: totalCount, page: pageNum, retry: r }),
       })
     } catch (e) {
-      // Keep what we already have if a later page fails; fail hard on page one.
       if (pageNum > 0 && !(e instanceof FetchAbortedError)) { incomplete = e.message; break }
       throw e
     }
@@ -277,16 +328,29 @@ export async function fetchAllStudies(query, { field = 'intr', onProgress, signa
     if (pageNum === 0) totalCount = data.totalCount ?? 0
     for (const s of data.studies ?? []) {
       const rec = normalizeStudy(s)
-      if (rec.id) byId.set(rec.id, rec)   // de-dupe across pages
+      if (rec.id) byId.set(rec.id, rec)
     }
     pageToken = data.nextPageToken ?? null
     pageNum++
     onProgress?.({ loaded: byId.size, total: totalCount, page: pageNum })
+    if (onPage && byId.size > 0 && pageToken && pageNum < MAX_PAGES) {
+      onPage({
+        records: [...byId.values()],
+        totalCount,
+        page: pageNum,
+      })
+    }
   } while (pageToken && pageNum < MAX_PAGES)
 
   if (pageToken && pageNum >= MAX_PAGES) truncated = true
 
-  return { records: [...byId.values()], totalCount, truncated, incomplete }
+  return {
+    records: [...byId.values()],
+    totalCount,
+    truncated,
+    incomplete,
+    retrievedAt: new Date().toISOString(),
+  }
 }
 
 // ─── Aggregation ─────────────────────────────────────────────────────────────
@@ -338,7 +402,6 @@ export function aggregateStudies(records) {
     if (r.ages.length) { for (const a of r.ages) acc('ageGroup', a, group) }
     else acc('ageGroup', 'UNKNOWN', group)
 
-    // Timeline — future start dates (not-yet-recruiting trials) are valid and kept.
     const y = r.startYear
     const key = y !== null && y >= 1990 && y <= MAX_START_YEAR ? String(y) : '__no_date__'
     if (!timelineByYear[key]) timelineByYear[key] = { recruiting: 0, active: 0, no_longer: 0 }

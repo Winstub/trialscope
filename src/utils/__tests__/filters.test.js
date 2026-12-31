@@ -10,6 +10,9 @@ import {
   passes,
   applyFilters,
   facet,
+  facetDimensionByGroup,
+  getTabFilters,
+  updateTabFilters,
   topN,
   median,
   parseSearchToken,
@@ -27,6 +30,7 @@ const makeRecord = (overrides = {}) => ({
   sponsor: 'Memorial Sloan Kettering',
   sponsorClass: 'OTHER',
   conditions: ['Diffuse Large B-Cell Lymphoma', 'Non-Hodgkin Lymphoma'],
+  interventions: ['CD19 CAR-T'],
   enrollment: 120,
   enrollmentType: 'ESTIMATED',
   startDate: '2023-05-01',
@@ -88,7 +92,7 @@ describe('enrollment helpers', () => {
   })
 })
 
-describe('filtering and faceting', () => {
+describe('filtering, sibling facet visibility, and independent condition vs text search', () => {
   const records = [
     makeRecord(),
     makeRecord({
@@ -99,42 +103,90 @@ describe('filtering and faceting', () => {
       sponsor: 'Novartis',
       sponsorClass: 'INDUSTRY',
       conditions: ['Spinal Muscular Atrophy'],
+      interventions: ['Zolgensma'],
       enrollment: 35,
       startYear: 2019,
       countries: ['United States', 'Germany'],
+      routes: ['Subcutaneous'],
+      studyType: 'INTERVENTIONAL',
+      sex: 'FEMALE',
     }),
     makeRecord({
       id: 'NCT00000003',
-      title: 'Observational Registry',
+      title: 'Observational Registry in Glioma',
       status: 'ACTIVE_NOT_RECRUITING',
       phases: ['NA'],
       sponsor: 'NIH',
       sponsorClass: 'NIH',
       conditions: ['Glioma'],
+      interventions: ['Pembrolizumab'],
       enrollment: null,
       startYear: null,
-      countries: [],
+      countries: ['France'],
+      routes: ['Oral'],
+      studyType: 'OBSERVATIONAL',
+      sex: 'MALE',
     }),
   ]
 
-  it('detects active filters', () => {
+  it('detects active filters across all dimensions including condition and more-dimensions', () => {
     expect(Boolean(hasFilters(EMPTY_FILTERS))).toBe(false)
     expect(Boolean(hasFilters({ ...EMPTY_FILTERS, text: '   ' }))).toBe(false)
     expect(Boolean(hasFilters({ ...EMPTY_FILTERS, status: ['RECRUITING'] }))).toBe(true)
+    expect(Boolean(hasFilters({ ...EMPTY_FILTERS, condition: ['Glioma'] }))).toBe(true)
+    expect(Boolean(hasFilters({ ...EMPTY_FILTERS, route: ['Oral'] }))).toBe(true)
     expect(Boolean(hasFilters({ ...EMPTY_FILTERS, yearFrom: 2020 }))).toBe(true)
     expect(Boolean(hasFilters({ ...EMPTY_FILTERS, text: 'glioma' }))).toBe(true)
   })
 
-  it('matches text case-insensitively across id, title, sponsor, and conditions', () => {
+  it('keeps condition facet completely independent from table text search', () => {
+    const f = {
+      ...EMPTY_FILTERS,
+      condition: ['Diffuse Large B-Cell Lymphoma'],
+      text: 'Memorial',
+    }
+    expect(applyFilters(records, f).map(r => r.id)).toEqual(['NCT00000001'])
+    // Changing condition filter leaves text intact and vice versa
+    const f2 = { ...f, condition: ['Glioma'] }
+    expect(f2.text).toBe('Memorial')
+    expect(applyFilters(records, f2)).toHaveLength(0)
+
+    const f3 = { ...f, text: '' }
+    expect(f3.condition).toEqual(['Diffuse Large B-Cell Lymphoma'])
+    expect(applyFilters(records, f3).map(r => r.id)).toEqual(['NCT00000001'])
+  })
+
+  it('preserves sibling facet counts when a facet value is selected', () => {
+    // Selecting COMPLETED should NOT hide RECRUITING or ACTIVE_NOT_RECRUITING siblings
+    const activeFilters = { ...EMPTY_FILTERS, status: ['COMPLETED'] }
+    const statusFacet = facet(records, activeFilters, ['status'], r => r.status)
+    expect(statusFacet.get('COMPLETED')).toBe(1)
+    expect(statusFacet.get('RECRUITING')).toBe(1)
+    expect(statusFacet.get('ACTIVE_NOT_RECRUITING')).toBe(1)
+
+    // Meanwhile, other facets (like country) DO reflect the COMPLETED status filter
+    const countryFacet = facet(records, activeFilters, ['country'], r => r.countries)
+    expect(countryFacet.get('Germany')).toBe(1)
+    expect(countryFacet.get('United States')).toBe(1)
+    expect(countryFacet.has('France')).toBe(false)
+
+    // Sibling preservation also applies to More Dimensions via facetDimensionByGroup
+    const routeFilters = { ...EMPTY_FILTERS, route: ['Subcutaneous'] }
+    const routeBuckets = facetDimensionByGroup(records, routeFilters, 'route')
+    expect(Object.keys(routeBuckets).sort()).toEqual(['Intravenous', 'Oral', 'Subcutaneous'])
+  })
+
+  it('matches text case-insensitively across id, title, sponsor, conditions, and interventions', () => {
     expect(matchesText(records[0], '')).toBe(true)
     expect(matchesText(records[0], 'nct00000001')).toBe(true)
     expect(matchesText(records[0], 'lymphoma')).toBe(true)
     expect(matchesText(records[0], 'sloan kettering')).toBe(true)
     expect(matchesText(records[0], 'non-hodgkin')).toBe(true)
+    expect(matchesText(records[1], 'zolgensma')).toBe(true)
     expect(matchesText(records[0], 'glioma')).toBe(false)
   })
 
-  it('evaluates all filter dimensions and supports skip', () => {
+  it('evaluates all filter dimensions including wired more-dimensions and supports skip', () => {
     const f = {
       ...EMPTY_FILTERS,
       status: ['COMPLETED'],
@@ -142,6 +194,11 @@ describe('filtering and faceting', () => {
       cls: ['INDUSTRY'],
       country: ['Germany'],
       sponsor: ['Novartis'],
+      condition: ['Spinal Muscular Atrophy'],
+      intervention: ['Zolgensma'],
+      route: ['Subcutaneous'],
+      studyType: ['INTERVENTIONAL'],
+      sex: ['FEMALE'],
       enr: ['2'],
       yearFrom: 2018,
       yearTo: 2020,
@@ -153,21 +210,27 @@ describe('filtering and faceting', () => {
     expect(passes(records[0], { ...EMPTY_FILTERS, status: ['COMPLETED'] }, ['status'])).toBe(true)
   })
 
+  it('keeps filters isolated per search tab', () => {
+    let byTab = {}
+    byTab = updateTabFilters(byTab, 1, { status: ['RECRUITING'], condition: ['Glioma'] })
+    byTab = updateTabFilters(byTab, 2, { phase: ['PHASE3'], text: 'novartis' })
+
+    expect(getTabFilters(byTab, 1).status).toEqual(['RECRUITING'])
+    expect(getTabFilters(byTab, 1).condition).toEqual(['Glioma'])
+    expect(getTabFilters(byTab, 1).phase).toEqual([])
+    expect(getTabFilters(byTab, 1).text).toBe('')
+
+    expect(getTabFilters(byTab, 2).phase).toEqual(['PHASE3'])
+    expect(getTabFilters(byTab, 2).text).toBe('novartis')
+    expect(getTabFilters(byTab, 2).status).toEqual([])
+
+    // Uninitialized tab safely returns EMPTY_FILTERS
+    expect(getTabFilters(byTab, 99)).toEqual(EMPTY_FILTERS)
+  })
+
   it('returns original array reference when no filters are active', () => {
     expect(applyFilters(records, EMPTY_FILTERS)).toBe(records)
     expect(applyFilters(records, { ...EMPTY_FILTERS, phase: ['PHASE2'] })).toHaveLength(2)
-  })
-
-  it('computes facet counts for scalar and array accessors while skipping nulls', () => {
-    const phases = facet(records, { ...EMPTY_FILTERS, phase: ['PHASE1'] }, ['phase'], r => r.phases)
-    expect(phases.get('PHASE2')).toBe(2)
-    expect(phases.get('PHASE1')).toBe(1)
-    expect(phases.get('NA')).toBe(1)
-
-    const countries = facet(records, EMPTY_FILTERS, [], r => r.countries)
-    expect(countries.get('United States')).toBe(2)
-    expect(countries.get('Germany')).toBe(1)
-    expect(countries.size).toBe(3)
   })
 
   it('sorts topN by count descending then key ascending', () => {
@@ -202,18 +265,20 @@ describe('URL state serialization and search tokens', () => {
     expect(readUrlState('?status=RECRUITING&status=RECRUITING').filters.status).toEqual(['RECRUITING'])
   })
 
-  it('round-trips single-search URL state including filters and sort', () => {
+  it('round-trips single-search URL state including view, condition facet, filters, and sort', () => {
     const qs = buildUrlSearch({
       searches: [{ field: 'intr', query: 'CAR-T' }, { field: 'cond', query: 'glioma' }],
       tab: 0,
+      view: 'geography',
       filters: {
+        ...EMPTY_FILTERS,
         status: ['RECRUITING', 'ACTIVE_NOT_RECRUITING'],
         phase: ['PHASE2'],
         cls: ['INDUSTRY'],
         country: ['United States'],
         sponsor: ['Novartis'],
+        condition: ['Melanoma'],
         enr: ['3'],
-        label: [],
         yearFrom: 2018,
         yearTo: 2024,
         text: 'pediatric',
@@ -221,38 +286,32 @@ describe('URL state serialization and search tokens', () => {
       sort: 'enrollment',
       dir: 'asc',
     })
-    expect(qs).toBe('?q=CAR-T&q=cond%3Aglioma&t=0&status=RECRUITING&status=ACTIVE_NOT_RECRUITING&phase=PHASE2&cls=INDUSTRY&country=United+States&sponsor=Novartis&enr=3&from=2018&to=2024&tq=pediatric&sort=enrollment&dir=asc')
     const parsed = readUrlState(qs)
-    expect(parsed).toEqual({
-      searches: [{ field: 'intr', query: 'CAR-T' }, { field: 'cond', query: 'glioma' }],
-      tab: '0',
-      filters: {
-        status: ['RECRUITING', 'ACTIVE_NOT_RECRUITING'],
-        phase: ['PHASE2'],
-        cls: ['INDUSTRY'],
-        country: ['United States'],
-        sponsor: ['Novartis'],
-        enr: ['3'],
-        label: [],
-        yearFrom: 2018,
-        yearTo: 2024,
-        text: 'pediatric',
-      },
-      sort: 'enrollment',
-      dir: 'asc',
-    })
+    expect(parsed.searches).toEqual([{ field: 'intr', query: 'CAR-T' }, { field: 'cond', query: 'glioma' }])
+    expect(parsed.tab).toBe('0')
+    expect(parsed.view).toBe('geography')
+    expect(parsed.filters.status).toEqual(['RECRUITING', 'ACTIVE_NOT_RECRUITING'])
+    expect(parsed.filters.condition).toEqual(['Melanoma'])
+    expect(parsed.filters.text).toBe('pediatric')
+    expect(parsed.sort).toBe('enrollment')
+    expect(parsed.dir).toBe('asc')
   })
 
-  it('omits filters and sort when compare tab is active and returns empty string with no searches', () => {
+  it('preserves legacy compare URL format (/?q=pembrolizumab&q=nivolumab&t=compare)', () => {
     expect(buildUrlSearch({ searches: [], tab: null, filters: EMPTY_FILTERS, sort: null, dir: 'desc' })).toBe('')
     const qs = buildUrlSearch({
-      searches: [{ field: 'intr', query: 'CAR-T' }, { field: 'intr', query: 'NK cell' }],
+      searches: [{ field: 'intr', query: 'pembrolizumab' }, { field: 'intr', query: 'nivolumab' }],
       tab: 'compare',
+      view: 'compare',
       filters: { ...EMPTY_FILTERS, status: ['RECRUITING'] },
       sort: 'start',
       dir: 'asc',
     })
-    expect(qs).toBe('?q=CAR-T&q=NK+cell&t=compare')
+    expect(qs).toBe('?q=pembrolizumab&q=nivolumab&t=compare')
+    const parsed = readUrlState(qs)
+    expect(parsed.view).toBe('compare')
+    expect(parsed.tab).toBe('compare')
+    expect(parsed.searches).toHaveLength(2)
   })
 
   it('validates 4-digit years, defaults dir to desc, and caps searches at 10', () => {

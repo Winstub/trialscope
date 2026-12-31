@@ -36,7 +36,6 @@ function getVal(byGroup, catKey, groupFilter, normalize, total) {
   return total > 0 ? (raw / total) * 100 : 0
 }
 
-/** Number of trials (not category mentions) in the selected recruitment group — the % denominator. */
 function getTotal(stats, groupFilter) {
   const keys = GROUP_FILTER_KEYS[groupFilter] ?? GROUP_FILTER_KEYS.all
   return Object.entries(stats.statusCounts)
@@ -55,7 +54,6 @@ export default function ComparisonDimensionChart({
   const narrow = useIsNarrow()
 
   const allKeys = [...new Set(searches.flatMap(s => Object.keys(s.stats.dimByGroup?.[dimKey] ?? {})))]
-
   const totalsById = new Map(searches.map(s => [s.id, normalize ? getTotal(s.stats, groupFilter) : 0]))
 
   const rawRows = allKeys
@@ -76,11 +74,11 @@ export default function ComparisonDimensionChart({
 
   const data = sortDimensionRows(rawRows, config.order, '_total')
   const topLabel = data.find(d => !d.isUnknown)
-  const chartHeight = Math.max(120, data.length * Math.max(26, 22 * searches.length) + 24)
+  const chartHeight = Math.max(132, data.length * Math.max(28, 22 * searches.length) + 24)
 
   const summary = topLabel ? (
-    <span className="text-xs text-slate-500 hidden md:inline">
-      Top: <span className="font-semibold text-slate-800">{topLabel.label}</span>
+    <span className="text-xs text-[#93a4bb] hidden md:inline">
+      Top: <span className="font-semibold text-[#f3f7fc]">{topLabel.label}</span>
     </span>
   ) : null
 
@@ -95,7 +93,9 @@ export default function ComparisonDimensionChart({
       defaultExpanded={defaultExpanded}
     >
       {data.length === 0 ? (
-        <div className="pt-3"><ChartEmpty message="No studies in this status group have data for this dimension." heightClass="h-32" /></div>
+        <div className="pt-3">
+          <ChartEmpty message="No studies in this status group have data for this dimension." heightClass="h-32" />
+        </div>
       ) : (
         <div className="pt-3">
           <ResponsiveContainer width="100%" height={chartHeight}>
@@ -103,11 +103,11 @@ export default function ComparisonDimensionChart({
               data={data}
               accessibilityLayer
               layout="vertical"
-              barCategoryGap="28%"
-              barGap={2}
+              barCategoryGap="26%"
+              barGap={3}
               margin={{ left: 0, right: 16, top: 4, bottom: 4 }}
             >
-              <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={CHART_TOKENS.gridSubtle} />
+              <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={CHART_TOKENS.grid} />
               <XAxis
                 type="number"
                 tick={{ fontSize: 11, fill: CHART_TOKENS.axisText }}
@@ -123,7 +123,7 @@ export default function ComparisonDimensionChart({
                 tick={props => <CategoryYAxisTick {...props} data={data} maxChars={narrow ? 15 : 26} />}
                 tickLine={false}
                 axisLine={false}
-                width={narrow ? 104 : 164}
+                width={narrow ? 108 : 172}
               />
               <Tooltip content={<ComparisonTooltip normalize={normalize} />} cursor={{ fill: CHART_TOKENS.cursorLight }} />
               {searches.map(s => (
@@ -133,13 +133,13 @@ export default function ComparisonDimensionChart({
                   dataKey={s.id}
                   name={s.query}
                   fill={s.color}
-                  radius={[0, 4, 4, 0]}
+                  radius={[0, 6, 6, 0]}
                   maxBarSize={16}
                 />
               ))}
             </BarChart>
           </ResponsiveContainer>
-          <ChartLegend items={legendItems} className="mt-2.5" />
+          <ChartLegend items={legendItems} className="mt-3" />
         </div>
       )}
     </CollapsibleChartCard>
